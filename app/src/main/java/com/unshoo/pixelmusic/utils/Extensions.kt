@@ -25,16 +25,27 @@ fun String?.normalizeMetadataText(): String? {
     val trimmed = this.trim()
     if (trimmed.isEmpty()) return trimmed
 
-    val suspiciousPatterns = listOf("Ã", "â", "�", "ð", "Ÿ")
+    val suspiciousPatterns = listOf("Ã", "â", "�", "ð", "Ÿ", "Ø", "Ù")
     val needsFix = suspiciousPatterns.any { trimmed.contains(it) }
+    val mayBeArabicMojibake = "Ø" in trimmed || "Ù" in trimmed
 
     val reencoded = if (needsFix) {
         runCatching {
-            String(trimmed.toByteArray(WINDOWS_1252), Charsets.UTF_8).trim()
+            if (!WINDOWS_1252.newEncoder().canEncode(trimmed)) {
+                null
+            } else {
+                String(trimmed.toByteArray(WINDOWS_1252), Charsets.UTF_8).trim()
+            }
         }.getOrNull()
     } else null
 
-    val candidate = reencoded?.takeIf { it.isNotEmpty() } ?: trimmed
+    val candidate = reencoded?.takeIf {
+        it.isNotEmpty() &&
+            '\uFFFD' !in it &&
+            (!mayBeArabicMojibake || it.any { char ->
+                char.isLetter() && Character.UnicodeScript.of(char.code) == Character.UnicodeScript.ARABIC
+            })
+    } ?: trimmed
 
     val cleaned = candidate.replace("\u0000", "")
 

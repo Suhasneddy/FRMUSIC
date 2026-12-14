@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-14
+
+### Fixed
+- Repair Arabic metadata text that was displayed with mojibake.
+- Clarify the music sources available in this build.
+
 ## [2.0] - 2026-12-12
 
 ### What's New

@@ -28,11 +28,11 @@
 
 Download the universal debug APK for the redesigned FRMUSIC app (supports arm64 and 32-bit ARM devices):
 
-- [Download FRMUSIC v0.3.1 for Android](https://github.com/Suhasneddy/FRMUSIC/releases/latest)
+- [Download FRMUSIC v0.3.2 for Android](https://github.com/Suhasneddy/FRMUSIC/releases/latest)
 
 On Android, enable installation from your browser or file manager if prompted.
 
-PixelMusic is an open-source Android music player that plays music from multiple sources in one place. You can listen to files stored on your device, stream from YouTube Music, play audio from your Telegram channels and chats, or build smart playlists using AI within the same app.
+PixelMusic is an open-source Android music player for local audio and connected music servers. In this build, you can play files stored on your device or connect a Jellyfin or Subsonic-compatible server. You can also build smart playlists using AI within the same app.
 
 It supports high-resolution local audio formats including FLAC, ALAC, WAV, APE, and MP3. The interface automatically picks its color scheme from the album art of the track that is currently playing. There are no ads and no subscriptions.
 
@@ -53,7 +53,7 @@ It supports high-resolution local audio formats including FLAC, ALAC, WAV, APE, 
 
 - **Audio Formats**: Bit-perfect Hi-Res FLAC, ALAC, WAV, APE (up to 24-bit/192kHz), plus AAC, OPUS, OGG, MP3.
 - **Audio Processing**: Media3 ExoPlayer with FFmpeg extension, 10-band EQ, Bass Boost, ReplayGain/EBU R128 loudness normalization, gapless playback, and 0–15s crossfade.
-- **Sources**: Local offline files, YouTube Music (search, stream, library sync), Telegram audio channels/chats, Spotify & YouTube playlist import.
+- **Sources**: Local audio files and connected Jellyfin or Subsonic-compatible servers.
 - **Lyrics**: LRCLIB synchronized lyrics with millisecond offset adjustment, offline caching, live translation, and phonetic romanization (Pinyin, Romaji, Hangul).
 - **Integrations**: Android Auto (MediaLibraryService), Chromecast / Google Cast, Wear OS companion app, Last.fm & ListenBrainz scrobbling.
 - **Design & UI**: 100% Kotlin, Jetpack Compose, Material 3 Expressive, dynamic color palettes from album artwork and system wallpapers.
@@ -112,7 +112,7 @@ cd PixelMusic
 * **Is PixelMusic completely free and ad-free?** Yes, 100% free with no ads, tracking, or paywalls.
 * **Does it support Android Auto and Chromecast?** Yes, both are natively supported via Media3.
 * **Can I play local FLAC/lossless files offline?** Yes, up to 24-bit/192kHz with bit-perfect output.
-* **How does YouTube Music streaming work?** It uses public InnerTube streams with zero account requirements (or optional account sync).
+* **Does this build stream YouTube Music?** No. YouTube Music streaming is not available in this build. Play local files or connect a supported music server instead.
 * **Where do lyrics come from?** Real-time synchronized lyrics via the LRCLIB API with offline caching.
 
 </details>
@@ -123,4 +123,4 @@ Special thanks to **[InnerTube](https://github.com/vfsfitvnm/ViMusic)**, **[Arch
 
 PixelMusic is licensed under the **GNU General Public License v3.0**. Portions are based on [PixelPlayerOSS](https://github.com/PixelPlayerHQ/PixelPlayerOSS) by [Theo Vilardo](https://github.com/theovilardo) and Duhan Yağmur Delikkulak. Not affiliated with or endorsed by the upstream project. Upstream notice kept in [`LICENSE`](LICENSE) and [`PROVENANCE.md`](docs/PROVENANCE.md).
 
-<sub>Search terms: Pixel Music, PixelMusic, Android music player, ad-free music player, open-source music player, Hi-Res lossless player, FLAC player, ALAC player, YouTube Music client, Telegram music player, LRCLIB lyrics, Material 3 Expressive.</sub>
+<sub>Search terms: Pixel Music, PixelMusic, Android music player, open-source music player, Hi-Res lossless player, FLAC player, ALAC player, Jellyfin music player, Subsonic client, LRCLIB lyrics, Material 3 Expressive.</sub>
