@@ -677,56 +677,64 @@ class PixelPlayerGlanceWidget : GlanceAppWidget() {
             )
 
             if (hasTrack && playerInfo.isExpanded) {
-                Row(
-                    modifier = GlanceModifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Box(
+                    modifier = GlanceModifier.fillMaxSize(),
+                    contentAlignment = Alignment.BottomCenter
                 ) {
-                    PreviousButton(
-                        modifier = GlanceModifier.size(34.dp),
-                        backgroundColor = primaryContainerColor,
-                        iconColor = onPrimaryContainerColor,
-                        cornerRadius = 17.dp,
-                        iconSize = 18.dp
-                    )
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    PlayPauseButton(
-                        modifier = GlanceModifier.size(38.dp),
-                        isPlaying = playerInfo.isPlaying,
-                        backgroundColor = primaryContainerColor,
-                        iconColor = onPrimaryContainerColor,
-                        cornerRadius = 19.dp,
-                        iconSize = 20.dp
-                    )
-                    Spacer(modifier = GlanceModifier.width(6.dp))
-                    NextButton(
-                        modifier = GlanceModifier.size(34.dp),
-                        backgroundColor = primaryContainerColor,
-                        iconColor = onPrimaryContainerColor,
-                        cornerRadius = 17.dp,
-                        iconSize = 18.dp
-                    )
+                    Row(
+                        modifier = GlanceModifier.padding(bottom = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        PreviousButton(
+                            modifier = GlanceModifier.size(34.dp),
+                            backgroundColor = primaryContainerColor,
+                            iconColor = onPrimaryContainerColor,
+                            cornerRadius = 17.dp,
+                            iconSize = 18.dp
+                        )
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        PlayPauseButton(
+                            modifier = GlanceModifier.size(38.dp),
+                            isPlaying = playerInfo.isPlaying,
+                            backgroundColor = primaryContainerColor,
+                            iconColor = onPrimaryContainerColor,
+                            cornerRadius = 19.dp,
+                            iconSize = 20.dp
+                        )
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        NextButton(
+                            modifier = GlanceModifier.size(34.dp),
+                            backgroundColor = primaryContainerColor,
+                            iconColor = onPrimaryContainerColor,
+                            cornerRadius = 17.dp,
+                            iconSize = 18.dp
+                        )
+                    }
                 }
             }
 
             Box(
                 modifier = GlanceModifier
-                    .align(Alignment.TopEnd)
+                    .fillMaxSize(),
+                contentAlignment = Alignment.TopEnd
+            ) {
+                Box(
+                    modifier = GlanceModifier
                     .padding(6.dp)
                     .size(28.dp)
                     .background(primaryContainerColor)
                     .cornerRadius(14.dp)
                     .clickable(actionStartActivity<MainActivity>())
                     .padding(6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    provider = ImageProvider(R.drawable.rounded_arrow_forward_24),
-                    contentDescription = context.getString(R.string.widget_tap_to_open),
-                    modifier = GlanceModifier.fillMaxSize(),
-                    colorFilter = ColorFilter.tint(onPrimaryContainerColor)
-                )
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.rounded_arrow_forward_24),
+                        contentDescription = context.getString(R.string.widget_tap_to_open),
+                        modifier = GlanceModifier.fillMaxSize(),
+                        colorFilter = ColorFilter.tint(onPrimaryContainerColor)
+                    )
+                }
             }
         }
     }

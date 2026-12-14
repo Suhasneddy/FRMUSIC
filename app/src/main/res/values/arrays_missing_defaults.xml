@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="presentation_batch_e_describe_result_count">
+        <item quantity="one">%d song matched</item>
+        <item quantity="other">%d songs matched</item>
+    </plurals>
+
+    <string-array name="presentation_batch_g_changelog_v020_whats_new">
+        <item>Spotify-inspired dark music discovery interface</item>
+        <item>Circular animated home-screen music widget</item>
+    </string-array>
+    <string-array name="presentation_batch_g_changelog_v020_improvements">
+        <item>Improved dynamic artwork themes</item>
+        <item>Improved widget playback synchronization</item>
+    </string-array>
+    <string-array name="presentation_batch_g_changelog_v020_under_the_hood">
+        <item>Jetpack Compose and Media3 integration</item>
+    </string-array>
+    <string-array name="presentation_batch_g_changelog_070_whats_new">
+        <item>PixelMusic redesigned interface</item>
+    </string-array>
+    <string-array name="presentation_batch_g_changelog_070_added">
+        <item>Circular widget and home-screen onboarding</item>
+    </string-array>
+</resources>

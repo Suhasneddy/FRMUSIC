@@ -371,9 +371,7 @@ fun SettingsScreen(
                         onClick = {
                             val provider = ComponentName(context, PixelPlayerGlanceWidgetReceiver::class.java)
                             val appWidgetManager = AppWidgetManager.getInstance(context)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                                appWidgetManager.canRequestPinAppWidget()
-                            ) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 appWidgetManager.requestPinAppWidget(provider, null, null)
                             } else {
                                 val host = AppWidgetHost(context, 0x5049584C)

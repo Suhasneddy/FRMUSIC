@@ -9,7 +9,6 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.media3.common.util.UnstableApi
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.datastore.core.updateData
 import com.unshoo.pixelmusic.data.service.MusicService
 import com.unshoo.pixelmusic.ui.glancewidget.PlayerInfoStateDefinition.playerInfoDataStore
 import timber.log.Timber

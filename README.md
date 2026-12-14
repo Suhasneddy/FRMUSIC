@@ -24,6 +24,14 @@
 
 </div>
 
+## Android APK
+
+Download the arm64-v8a debug APK for the redesigned FRMUSIC app:
+
+- [Download FRMUSIC v0.3.0 for Android](https://github.com/Suhasneddy/FRMUSIC/releases/latest)
+
+On Android, enable installation from your browser or file manager if prompted.
+
 PixelMusic is an open-source Android music player that plays music from multiple sources in one place. You can listen to files stored on your device, stream from YouTube Music, play audio from your Telegram channels and chats, or build smart playlists using AI within the same app.
 
 It supports high-resolution local audio formats including FLAC, ALAC, WAV, APE, and MP3. The interface automatically picks its color scheme from the album art of the track that is currently playing. There are no ads and no subscriptions.
