@@ -560,9 +560,13 @@ class PixelPlayerGlanceWidget : GlanceAppWidget() {
         for (index in 0 until barCount) {
             val angleDegrees = index * 360f / barCount
             val angleRadians = Math.toRadians(angleDegrees.toDouble())
-            val profileValue = (kotlin.math.abs(profileSeed * (index + 3)) % 22).toFloat()
             val baseInner = 112f
-            val baseLength = if (playerInfo.isPlaying) 18f + profileValue else 8f + profileValue * 0.35f
+            val baseLength = circularWidgetBarLength(
+                profileSeed = profileSeed,
+                index = index,
+                isPlaying = playerInfo.isPlaying,
+                positionMs = playerInfo.currentPositionMs
+            )
             val innerRadius = baseInner
             val outerRadius = baseInner + baseLength
             val startX = center + kotlin.math.cos(angleRadians).toFloat() * innerRadius

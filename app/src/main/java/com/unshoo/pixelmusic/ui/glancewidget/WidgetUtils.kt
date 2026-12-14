@@ -9,6 +9,20 @@ import androidx.glance.color.ColorProvider
 import androidx.glance.unit.ColorProvider
 import com.unshoo.pixelmusic.data.model.PlayerInfo
 
+internal fun circularWidgetBarLength(
+    profileSeed: Int,
+    index: Int,
+    isPlaying: Boolean,
+    positionMs: Long
+): Float {
+    val positionStep = positionMs.coerceAtLeast(0L) / 3_000L
+    val phase = Math.floorMod(
+        profileSeed.toLong() * (index + 3L) + Math.floorMod(positionStep, 22L) * 7L,
+        22L
+    ).toFloat()
+    return if (isPlaying) 18f + phase else 8f + phase * 0.35f
+}
+
 object AlbumArtBitmapCache {
     private const val CACHE_SIZE_BYTES = 4 * 1024 * 1024
     private val lruCache = object : LruCache<String, Bitmap>(CACHE_SIZE_BYTES) {
