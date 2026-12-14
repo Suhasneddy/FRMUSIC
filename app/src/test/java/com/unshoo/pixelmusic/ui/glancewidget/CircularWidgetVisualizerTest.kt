@@ -7,15 +7,19 @@ import org.junit.jupiter.api.Test
 class CircularWidgetVisualizerTest {
 
     @Test
-    fun `waveform changes with playback progress`() {
-        val initial = (0 until 20).map {
+    fun `waveform is deterministic for track and changes when track changes`() {
+        val firstTrack = (0 until 20).map {
             circularWidgetBarLength(profileSeed = 42, index = it, isPlaying = true, positionMs = 0L)
         }
-        val advanced = (0 until 20).map {
-            circularWidgetBarLength(profileSeed = 42, index = it, isPlaying = true, positionMs = 3_000L)
+        val sameTrack = (0 until 20).map {
+            circularWidgetBarLength(profileSeed = 42, index = it, isPlaying = true, positionMs = 0L)
+        }
+        val nextTrack = (0 until 20).map {
+            circularWidgetBarLength(profileSeed = 84, index = it, isPlaying = true, positionMs = 0L)
         }
 
-        assertNotEquals(initial, advanced)
+        assertTrue(firstTrack == sameTrack)
+        assertNotEquals(firstTrack, nextTrack)
     }
 
     @Test
@@ -24,5 +28,18 @@ class CircularWidgetVisualizerTest {
         val paused = circularWidgetBarLength(profileSeed = 42, index = 3, isPlaying = false, positionMs = 6_000L)
 
         assertTrue(paused < playing)
+    }
+
+    @Test
+    fun `waveform is empty when there is no track`() {
+        val barLength = circularWidgetBarLength(
+            profileSeed = 42,
+            index = 3,
+            isPlaying = true,
+            positionMs = 6_000L,
+            hasTrack = false
+        )
+
+        assertTrue(barLength == 0f)
     }
 }

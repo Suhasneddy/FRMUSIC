@@ -35,6 +35,9 @@ class PlayerControlActionCallback : ActionCallback {
             GlanceAppWidgetManager(context)
                 .getGlanceIds(PixelPlayerGlanceWidget::class.java)
                 .forEach { PixelPlayerGlanceWidget().update(context, it) }
+            GlanceAppWidgetManager(context)
+                .getGlanceIds(CircularVisualizerWidget::class.java)
+                .forEach { CircularVisualizerWidget().update(context, it) }
             return
         }
 

@@ -13,8 +13,11 @@ internal fun circularWidgetBarLength(
     profileSeed: Int,
     index: Int,
     isPlaying: Boolean,
-    positionMs: Long
+    positionMs: Long,
+    hasTrack: Boolean = true
 ): Float {
+    if (!hasTrack) return 0f
+
     val positionStep = positionMs.coerceAtLeast(0L) / 3_000L
     val phase = Math.floorMod(
         profileSeed.toLong() * (index + 3L) + Math.floorMod(positionStep, 22L) * 7L,

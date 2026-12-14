@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-14
+
+### Added
+- Add a dedicated circular visualizer widget with track artwork and playback-aware radial bars.
+
+### Fixed
+- Fix the 4x2 widget bootstrap layout and fit its controls to the minimum widget size.
+- Align the circular widget picker preview with its installed layout.
+
 ## [0.3.3] - 2026-12-14
 
 ### Fixed

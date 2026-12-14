@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.LocalSize
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -64,16 +65,24 @@ class ControlWidget4x2 : GlanceAppWidget() {
 
         val colors = playerInfo.getWidgetColors()
 
-        val widgetCornerRadius = 28.dp
+        val compact = LocalSize.current.height < 140.dp
+        val contentPadding = if (compact) 8.dp else 16.dp
+        val artSize = minOf(
+            80.dp,
+            (LocalSize.current.height - contentPadding * 2 - if (compact) 40.dp else 48.dp)
+                .coerceAtLeast(48.dp)
+        )
+        val controlHeight = if (compact) 40.dp else 48.dp
+        val widgetCornerRadius = if (compact) 20.dp else 28.dp
         val albumArtCornerRadius = 16.dp
-        val playButtonCornerRadius = if (isPlaying) 16.dp else 20.dp
-        val controlButtonCornerRadius = 16.dp
+        val playButtonCornerRadius = if (isPlaying) 12.dp else 16.dp
+        val controlButtonCornerRadius = if (compact) 12.dp else 16.dp
 
         Box(
             modifier = GlanceModifier
                 .background(colors.surface)
                 .cornerRadius(widgetCornerRadius)
-                .padding(16.dp)
+                .padding(contentPadding)
                 .clickable(actionStartActivity<MainActivity>())
         ) {
             Column(
@@ -85,10 +94,10 @@ class ControlWidget4x2 : GlanceAppWidget() {
                     verticalAlignment = Alignment.Top
                 ) {
                     AlbumArtImage(
-                        modifier = GlanceModifier.size(80.dp),
+                        modifier = GlanceModifier.size(artSize),
                         bitmapData = albumArtBitmapData,
                         albumArtUri = albumArtUri,
-                        size = 80.dp,
+                        size = artSize,
                         context = context,
                         cornerRadius = albumArtCornerRadius
                     )
@@ -102,7 +111,7 @@ class ControlWidget4x2 : GlanceAppWidget() {
                         Text(
                             text = title,
                             style = TextStyle(
-                                fontSize = 16.sp,
+                                fontSize = if (compact) 14.sp else 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.onSurface
                             ),
@@ -112,7 +121,7 @@ class ControlWidget4x2 : GlanceAppWidget() {
                         Text(
                             text = artist,
                             style = TextStyle(
-                                fontSize = 14.sp,
+                                fontSize = if (compact) 12.sp else 14.sp,
                                 color = colors.artist
                             ),
                             maxLines = 1
@@ -130,7 +139,7 @@ class ControlWidget4x2 : GlanceAppWidget() {
                 ) {
                     val buttonModifier = GlanceModifier
                         .defaultWeight()
-                        .height(48.dp)
+                        .height(controlHeight)
 
                     ShuffleButton(
                         modifier = buttonModifier,

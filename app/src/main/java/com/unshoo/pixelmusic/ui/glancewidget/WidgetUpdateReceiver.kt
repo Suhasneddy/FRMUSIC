@@ -41,6 +41,12 @@ class WidgetUpdateReceiver : BroadcastReceiver() {
                 gridGlanceIds.forEach { glanceId ->
                     GridWidget2x2().update(context, glanceId)
                 }
+
+                val circularGlanceIds =
+                    glanceAppWidgetManager.getGlanceIds(CircularVisualizerWidget::class.java)
+                circularGlanceIds.forEach { glanceId ->
+                    CircularVisualizerWidget().update(context, glanceId)
+                }
             } catch (e: Exception) {
                 Timber.tag("WidgetUpdateReceiver").e(e, "Error updating widgets")
             } finally {

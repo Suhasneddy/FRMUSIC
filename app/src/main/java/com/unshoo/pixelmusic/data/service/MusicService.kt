@@ -53,6 +53,7 @@ import com.unshoo.pixelmusic.data.service.player.DualPlayerEngine
 import com.unshoo.pixelmusic.data.service.player.TransitionController
 import com.unshoo.pixelmusic.data.service.player.selectCanonicalCloudPlaybackUri
 import com.unshoo.pixelmusic.ui.glancewidget.ControlWidget4x2
+import com.unshoo.pixelmusic.ui.glancewidget.CircularVisualizerWidget
 import com.unshoo.pixelmusic.ui.glancewidget.PixelPlayerGlanceWidget
 import com.unshoo.pixelmusic.ui.glancewidget.PlayerActions
 import com.unshoo.pixelmusic.ui.glancewidget.PlayerInfoStateDefinition
@@ -2024,10 +2025,16 @@ class MusicService : MediaSessionService() {
                 updateAppWidgetState(applicationContext, PlayerInfoStateDefinition, id) { widgetPlayerInfo }
                 GridWidget2x2().update(applicationContext, id)
             }
+
+            val circularGlanceIds = glanceManager.getGlanceIds(CircularVisualizerWidget::class.java)
+            circularGlanceIds.forEach { id ->
+                updateAppWidgetState(applicationContext, PlayerInfoStateDefinition, id) { widgetPlayerInfo }
+                CircularVisualizerWidget().update(applicationContext, id)
+            }
             
-            if (glanceIds.isNotEmpty() || barGlanceIds.isNotEmpty() || controlGlanceIds.isNotEmpty() || gridGlanceIds.isNotEmpty()) {
+            if (glanceIds.isNotEmpty() || barGlanceIds.isNotEmpty() || controlGlanceIds.isNotEmpty() || gridGlanceIds.isNotEmpty() || circularGlanceIds.isNotEmpty()) {
                 Timber.tag(TAG)
-                    .d("Widgets updated: ${playerInfo.songTitle} (Original: ${glanceIds.size}, Bar: ${barGlanceIds.size}, Control: ${controlGlanceIds.size})")
+                    .d("Widgets updated: ${playerInfo.songTitle} (Original: ${glanceIds.size}, Bar: ${barGlanceIds.size}, Control: ${controlGlanceIds.size}, Circular: ${circularGlanceIds.size})")
             } else {
                 Timber.tag(TAG).w("No widgets found to update")
             }
