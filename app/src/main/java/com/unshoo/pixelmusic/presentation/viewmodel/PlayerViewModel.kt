@@ -59,6 +59,7 @@ import com.unshoo.pixelmusic.data.preferences.AlbumArtPaletteStyle
 import com.unshoo.pixelmusic.data.preferences.ThemePreferencesRepository
 import com.unshoo.pixelmusic.data.preferences.UserPreferencesRepository
 import com.unshoo.pixelmusic.data.preferences.AlbumArtQuality
+import com.unshoo.pixelmusic.data.preferences.VisualizerSettings
 import com.unshoo.pixelmusic.data.preferences.ThemePreference
 import com.unshoo.pixelmusic.data.repository.LyricsSearchResult
 import com.unshoo.pixelmusic.data.repository.MusicRepository
@@ -508,6 +509,9 @@ class PlayerViewModel @Inject constructor(
 
     val albumArtQuality: StateFlow<AlbumArtQuality> = userPreferencesRepository.albumArtQualityFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AlbumArtQuality.MEDIUM)
+
+    val visualizerSettings: StateFlow<VisualizerSettings> = userPreferencesRepository.visualizerSettingsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VisualizerSettings())
 
     fun setLyricsSyncOffset(songId: String, offsetMs: Int) {
         lyricsStateHolder.setSyncOffset(songId, offsetMs)

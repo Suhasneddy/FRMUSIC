@@ -2,8 +2,11 @@ package com.unshoo.pixelmusic.ui.glancewidget
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -40,9 +43,14 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
+import androidx.palette.graphics.Palette
 import com.unshoo.pixelmusic.MainActivity
 import com.unshoo.pixelmusic.R
 import com.unshoo.pixelmusic.data.model.PlayerInfo
+import com.unshoo.pixelmusic.data.visualizer.MusicVisualizerEngine
+import com.unshoo.pixelmusic.data.visualizer.VisualizerProfile
+import kotlin.math.cos
+import kotlin.math.sin
 
 class CircularVisualizerWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
@@ -68,22 +76,35 @@ private fun CircularVisualizerContent(
     val hasTrack = playerInfo.songTitle.isNotBlank()
     val circleSize = minOf(size.width.value, size.height.value).dp
     val artworkSize = circleSize * 0.53f
-    val accentColor = playerInfo.themeColors?.darkPlayPauseBackground
-        ?.takeIf { it != 0 }
-        ?.let { android.graphics.Color.rgb((it shr 16) and 0xff, (it shr 8) and 0xff, it and 0xff) }
-        ?: DEFAULT_ACCENT_COLOR
+    val accentColor = remember(
+        playerInfo.albumArtUri,
+        playerInfo.albumArtBitmapData?.size,
+        playerInfo.themeColors?.darkPlayPauseBackground
+    ) {
+        resolveVisualizerAccentColor(
+            bitmapData = playerInfo.albumArtBitmapData,
+            artUri = playerInfo.albumArtUri,
+            fallbackColor = playerInfo.themeColors?.darkPlayPauseBackground
+                ?.takeIf { it != 0 }
+                ?: DEFAULT_ACCENT_COLOR
+        )
+    }
     val colors = playerInfo.getWidgetColors()
     val visualizerBitmap = remember(
         playerInfo.songTitle,
         playerInfo.artistName,
         playerInfo.isPlaying,
-        playerInfo.currentPositionMs,
         hasTrack,
-        accentColor
+        accentColor,
+        playerInfo.albumArtUri
     ) {
         createCircularVisualizerBitmap(
-            profileSeed = (playerInfo.songTitle + playerInfo.artistName).hashCode(),
-            positionMs = playerInfo.currentPositionMs,
+            profile = MusicVisualizerEngine.createProfile(
+                trackIdentifier = null,
+                artist = playerInfo.artistName,
+                title = playerInfo.songTitle,
+                album = playerInfo.albumArtUri.orEmpty()
+            ),
             isPlaying = playerInfo.isPlaying,
             hasTrack = hasTrack,
             accentColor = accentColor
@@ -205,8 +226,7 @@ private fun CircularVisualizerContent(
 }
 
 private fun createCircularVisualizerBitmap(
-    profileSeed: Int,
-    positionMs: Long,
+    profile: VisualizerProfile,
     isPlaying: Boolean,
     hasTrack: Boolean,
     accentColor: Int
@@ -225,33 +245,38 @@ private fun createCircularVisualizerBitmap(
     canvas.drawCircle(center, center, 158f, backgroundPaint)
 
     if (hasTrack) {
+        val palette = MusicVisualizerEngine.palette(accentColor)
         val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = accentColor
             style = Paint.Style.STROKE
             strokeWidth = 6f
             strokeCap = Paint.Cap.ROUND
             alpha = if (isPlaying) 255 else 150
         }
         for (index in 0 until VISUALIZER_BAR_COUNT) {
-            val length = circularWidgetBarLength(
-                profileSeed = profileSeed,
+            val ray = MusicVisualizerEngine.ray(
+                profile = profile,
                 index = index,
-                isPlaying = isPlaying,
-                positionMs = positionMs,
-                hasTrack = true
+                count = VISUALIZER_BAR_COUNT,
+                elapsedSeconds = 0f,
+                intensity = 0.8f,
+                isPlaying = true
             )
-            val angle = Math.toRadians(index * 360.0 / VISUALIZER_BAR_COUNT)
+            barPaint.color = if (index % 4 < 2) palette.primary else palette.secondary
             val innerRadius = 108f
-            val outerRadius = innerRadius + length
-            val directionX = kotlin.math.cos(angle).toFloat()
-            val directionY = kotlin.math.sin(angle).toFloat()
-            canvas.drawLine(
-                center + directionX * innerRadius,
-                center + directionY * innerRadius,
-                center + directionX * outerRadius,
-                center + directionY * outerRadius,
-                barPaint
-            )
+            val directionX = cos(ray.angleRadians).toFloat()
+            val directionY = sin(ray.angleRadians).toFloat()
+            val outerRadius = innerRadius + 18f + ray.extension * 250f
+            val controlRadius = (innerRadius + outerRadius) / 2f
+            val path = Path().apply {
+                moveTo(center + directionX * innerRadius, center + directionY * innerRadius)
+                quadTo(
+                    center + directionX * controlRadius - directionY * ray.curvature * 160f,
+                    center + directionY * controlRadius + directionX * ray.curvature * 160f,
+                    center + directionX * outerRadius,
+                    center + directionY * outerRadius
+                )
+            }
+            canvas.drawPath(path, barPaint)
         }
     }
 
@@ -268,3 +293,46 @@ private fun createCircularVisualizerBitmap(
 private const val VISUALIZER_BITMAP_SIZE = 320
 private const val VISUALIZER_BAR_COUNT = 20
 private val DEFAULT_ACCENT_COLOR = 0xFF8AB4F8.toInt()
+
+private val visualizerAccentCache = object : LruCache<String, Int>(128) {}
+
+private fun resolveVisualizerAccentColor(
+    bitmapData: ByteArray?,
+    artUri: String?,
+    fallbackColor: Int
+): Int {
+    val cacheKey = artUri
+        ?.takeIf(String::isNotBlank)
+        ?.let { "$it:${bitmapData?.size ?: 0}" }
+        ?: bitmapData?.let { "inline:${it.contentHashCode()}" }
+        ?: return fallbackColor
+    visualizerAccentCache.get(cacheKey)?.let { return it }
+    if (bitmapData == null) return fallbackColor
+
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bitmapData, 0, bitmapData.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return fallbackColor
+
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > 64 || bounds.outHeight / sampleSize > 64) {
+        sampleSize *= 2
+    }
+    val bitmap = BitmapFactory.decodeByteArray(
+        bitmapData,
+        0,
+        bitmapData.size,
+        BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    ) ?: return fallbackColor
+    val extractedColor = try {
+        Palette.from(bitmap)
+            .maximumColorCount(8)
+            .generate()
+            .dominantSwatch
+            ?.rgb
+            ?: fallbackColor
+    } finally {
+        bitmap.recycle()
+    }
+    visualizerAccentCache.put(cacheKey, extractedColor)
+    return extractedColor
+}

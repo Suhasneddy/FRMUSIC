@@ -26,6 +26,7 @@ import com.unshoo.pixelmusic.data.preferences.AlbumArtColorAccuracy
 import com.unshoo.pixelmusic.data.preferences.AlbumArtPaletteStyle
 import com.unshoo.pixelmusic.data.preferences.CollagePattern
 import com.unshoo.pixelmusic.data.preferences.FullPlayerLoadingTweaks
+import com.unshoo.pixelmusic.data.preferences.VisualizerSettings
 import com.unshoo.pixelmusic.data.preferences.ThemePreferencesRepository
 import com.unshoo.pixelmusic.data.repository.LyricsRepository
 import com.unshoo.pixelmusic.data.repository.MusicRepository
@@ -88,6 +89,7 @@ data class SettingsUiState(
     val fullPlayerLoadingTweaks: FullPlayerLoadingTweaks = FullPlayerLoadingTweaks(),
     val showPlayerFileInfo: Boolean = true,
     val albumArtQuality: AlbumArtQuality = AlbumArtQuality.MEDIUM,
+    val visualizerSettings: VisualizerSettings = VisualizerSettings(),
     val albumArtCacheLimitMb: Int = 200,
     val tapBackgroundClosesPlayer: Boolean = false,
     val hapticsEnabled: Boolean = true,
@@ -235,6 +237,12 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             userPreferencesRepository.collageAutoRotateFlow.collect { autoRotate ->
                 _uiState.update { it.copy(collageAutoRotate = autoRotate) }
+            }
+        }
+
+        viewModelScope.launch {
+            userPreferencesRepository.visualizerSettingsFlow.collect { settings ->
+                _uiState.update { it.copy(visualizerSettings = settings) }
             }
         }
     }
@@ -462,6 +470,33 @@ class SettingsViewModel @Inject constructor(
             userPreferencesRepository.replayGainUseAlbumGainFlow.collect { useAlbum ->
                 _uiState.update { it.copy(replayGainUseAlbumGain = useAlbum) }
             }
+        }
+    }
+
+    fun setVisualizerArtworkRotationEnabled(enabled: Boolean) =
+        updateVisualizerSettings { it.copy(artworkRotationEnabled = enabled) }
+
+    fun setVisualizerRotationPeriodSeconds(seconds: Int) =
+        updateVisualizerSettings { it.copy(rotationPeriodSeconds = seconds) }
+
+    fun setVisualizerRadialRaysEnabled(enabled: Boolean) =
+        updateVisualizerSettings { it.copy(radialRaysEnabled = enabled) }
+
+    fun setVisualizerMovementIntensity(intensity: Float) =
+        updateVisualizerSettings { it.copy(movementIntensity = intensity) }
+
+    fun setVisualizerAutomaticColorChangesEnabled(enabled: Boolean) =
+        updateVisualizerSettings { it.copy(automaticColorChangesEnabled = enabled) }
+
+    fun setVisualizerArtworkColorsEnabled(enabled: Boolean) =
+        updateVisualizerSettings { it.copy(artworkColorsEnabled = enabled) }
+
+    fun setVisualizerBatterySavingMode(enabled: Boolean) =
+        updateVisualizerSettings { it.copy(batterySavingMode = enabled) }
+
+    private fun updateVisualizerSettings(transform: (VisualizerSettings) -> VisualizerSettings) {
+        viewModelScope.launch {
+            userPreferencesRepository.updateVisualizerSettings(transform)
         }
     }
 

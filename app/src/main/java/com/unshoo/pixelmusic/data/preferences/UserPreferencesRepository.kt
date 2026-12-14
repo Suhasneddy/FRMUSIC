@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -169,6 +170,13 @@ constructor(
         val FULL_PLAYER_DELAY_THRESHOLD = intPreferencesKey("full_player_delay_threshold_percent")
         val FULL_PLAYER_CLOSE_THRESHOLD = intPreferencesKey("full_player_close_threshold_percent")
         val USE_PLAYER_SHEET_V2 = booleanPreferencesKey("use_player_sheet_v2")
+        val VISUALIZER_ARTWORK_ROTATION_ENABLED = booleanPreferencesKey("visualizer_artwork_rotation_enabled")
+        val VISUALIZER_ROTATION_PERIOD_SECONDS = intPreferencesKey("visualizer_rotation_period_seconds")
+        val VISUALIZER_RADIAL_RAYS_ENABLED = booleanPreferencesKey("visualizer_radial_rays_enabled")
+        val VISUALIZER_MOVEMENT_INTENSITY = floatPreferencesKey("visualizer_movement_intensity")
+        val VISUALIZER_AUTO_COLOR_CHANGES_ENABLED = booleanPreferencesKey("visualizer_auto_color_changes_enabled")
+        val VISUALIZER_ARTWORK_COLORS_ENABLED = booleanPreferencesKey("visualizer_artwork_colors_enabled")
+        val VISUALIZER_BATTERY_SAVING_MODE = booleanPreferencesKey("visualizer_battery_saving_mode")
 
         val ARTIST_DELIMITERS = stringPreferencesKey("artist_delimiters")
         val ARTIST_WORD_DELIMITERS = stringPreferencesKey("artist_word_delimiters")
@@ -877,6 +885,37 @@ constructor(
                 contentCloseThresholdPercent = preferences[PreferencesKeys.FULL_PLAYER_CLOSE_THRESHOLD] ?: 0
             )
         }
+
+    val visualizerSettingsFlow: Flow<VisualizerSettings> = dataStore.data
+        .map(::readVisualizerSettings)
+        .distinctUntilChanged()
+
+    suspend fun updateVisualizerSettings(
+        transform: (VisualizerSettings) -> VisualizerSettings
+    ) {
+        dataStore.edit { preferences ->
+            val settings = transform(readVisualizerSettings(preferences)).sanitized()
+            preferences[PreferencesKeys.VISUALIZER_ARTWORK_ROTATION_ENABLED] = settings.artworkRotationEnabled
+            preferences[PreferencesKeys.VISUALIZER_ROTATION_PERIOD_SECONDS] = settings.rotationPeriodSeconds
+            preferences[PreferencesKeys.VISUALIZER_RADIAL_RAYS_ENABLED] = settings.radialRaysEnabled
+            preferences[PreferencesKeys.VISUALIZER_MOVEMENT_INTENSITY] = settings.movementIntensity
+            preferences[PreferencesKeys.VISUALIZER_AUTO_COLOR_CHANGES_ENABLED] = settings.automaticColorChangesEnabled
+            preferences[PreferencesKeys.VISUALIZER_ARTWORK_COLORS_ENABLED] = settings.artworkColorsEnabled
+            preferences[PreferencesKeys.VISUALIZER_BATTERY_SAVING_MODE] = settings.batterySavingMode
+        }
+    }
+
+    private fun readVisualizerSettings(preferences: Preferences): VisualizerSettings =
+        VisualizerSettings(
+            artworkRotationEnabled = preferences[PreferencesKeys.VISUALIZER_ARTWORK_ROTATION_ENABLED] ?: true,
+            rotationPeriodSeconds = preferences[PreferencesKeys.VISUALIZER_ROTATION_PERIOD_SECONDS]
+                ?: VisualizerSettings.DEFAULT_ROTATION_PERIOD_SECONDS,
+            radialRaysEnabled = preferences[PreferencesKeys.VISUALIZER_RADIAL_RAYS_ENABLED] ?: true,
+            movementIntensity = preferences[PreferencesKeys.VISUALIZER_MOVEMENT_INTENSITY] ?: 0.7f,
+            automaticColorChangesEnabled = preferences[PreferencesKeys.VISUALIZER_AUTO_COLOR_CHANGES_ENABLED] ?: true,
+            artworkColorsEnabled = preferences[PreferencesKeys.VISUALIZER_ARTWORK_COLORS_ENABLED] ?: true,
+            batterySavingMode = preferences[PreferencesKeys.VISUALIZER_BATTERY_SAVING_MODE] ?: false
+        ).sanitized()
 
     val favoriteSongIdsFlow: Flow<Set<String>> =
             dataStore.data

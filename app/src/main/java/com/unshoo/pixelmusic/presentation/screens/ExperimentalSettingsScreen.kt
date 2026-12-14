@@ -80,6 +80,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
 import com.unshoo.pixelmusic.R
 import com.unshoo.pixelmusic.data.preferences.AlbumArtQuality
+import com.unshoo.pixelmusic.data.preferences.VisualizerSettings
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -712,6 +713,193 @@ fun ExperimentalSettingsScreen(
                             .padding(start = 8.dp),
                         color = MaterialTheme.colorScheme.outlineVariant
                     )
+                }
+            }
+
+            item(key = "vinyl_visualizer_section") {
+                val visualizerSettings = uiState.visualizerSettings
+                SettingsSection(
+                    title = stringResource(R.string.presentation_batch_f_exp_vinyl_visualizer),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SwitchSettingItem(
+                            title = stringResource(R.string.presentation_batch_f_exp_visualizer_rotation_title),
+                            subtitle = stringResource(R.string.presentation_batch_f_exp_visualizer_rotation_subtitle),
+                            checked = visualizerSettings.artworkRotationEnabled,
+                            onCheckedChange = settingsViewModel::setVisualizerArtworkRotationEnabled,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.PlayCircle,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        )
+
+                        AnimatedVisibility(visible = visualizerSettings.artworkRotationEnabled) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.presentation_batch_f_exp_visualizer_rotation_period),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    VisualizerSettings.ROTATION_PERIOD_OPTIONS.sorted().forEach { seconds ->
+                                        val selected = visualizerSettings.rotationPeriodSeconds == seconds
+                                        Surface(
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainer
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    settingsViewModel.setVisualizerRotationPeriodSeconds(seconds)
+                                                }
+                                        ) {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.presentation_batch_f_exp_visualizer_seconds_per_revolution,
+                                                    seconds
+                                                ),
+                                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        SwitchSettingItem(
+                            title = stringResource(R.string.presentation_batch_f_exp_visualizer_rays_title),
+                            subtitle = stringResource(R.string.presentation_batch_f_exp_visualizer_rays_subtitle),
+                            checked = visualizerSettings.radialRaysEnabled,
+                            onCheckedChange = settingsViewModel::setVisualizerRadialRaysEnabled,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.LinearScale,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        )
+
+                        AnimatedVisibility(visible = visualizerSettings.radialRaysEnabled) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.presentation_batch_f_exp_visualizer_intensity),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(
+                                        stringResource(R.string.presentation_batch_f_exp_visualizer_low) to 0.35f,
+                                        stringResource(R.string.presentation_batch_f_exp_visualizer_medium) to 0.7f,
+                                        stringResource(R.string.presentation_batch_f_exp_visualizer_high) to 1f
+                                    ).forEach { (label, intensity) ->
+                                        val selected = visualizerSettings.movementIntensity == intensity
+                                        Surface(
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainer
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    settingsViewModel.setVisualizerMovementIntensity(intensity)
+                                                }
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        SwitchSettingItem(
+                            title = stringResource(R.string.presentation_batch_f_exp_visualizer_automatic_colors),
+                            subtitle = stringResource(R.string.presentation_batch_f_exp_visualizer_automatic_colors_subtitle),
+                            checked = visualizerSettings.automaticColorChangesEnabled,
+                            onCheckedChange = settingsViewModel::setVisualizerAutomaticColorChangesEnabled,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.LinearScale,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        )
+                        SwitchSettingItem(
+                            title = stringResource(R.string.presentation_batch_f_exp_visualizer_artwork_colors),
+                            subtitle = stringResource(R.string.presentation_batch_f_exp_visualizer_artwork_colors_subtitle),
+                            checked = visualizerSettings.artworkColorsEnabled,
+                            onCheckedChange = settingsViewModel::setVisualizerArtworkColorsEnabled,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.MusicNote,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        )
+                        SwitchSettingItem(
+                            title = stringResource(R.string.presentation_batch_f_exp_visualizer_battery_saving),
+                            subtitle = stringResource(R.string.presentation_batch_f_exp_visualizer_battery_saving_subtitle),
+                            checked = visualizerSettings.batterySavingMode,
+                            onCheckedChange = settingsViewModel::setVisualizerBatterySavingMode,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Visibility,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        )
+                        Text(
+                            text = stringResource(R.string.presentation_batch_f_exp_visualizer_widget_note),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 

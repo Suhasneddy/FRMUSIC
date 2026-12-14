@@ -117,7 +117,10 @@ import com.unshoo.pixelmusic.data.model.Song
 import com.unshoo.pixelmusic.data.preferences.AlbumArtQuality
 import com.unshoo.pixelmusic.data.preferences.CarouselStyle
 import com.unshoo.pixelmusic.data.preferences.FullPlayerLoadingTweaks
+import com.unshoo.pixelmusic.data.preferences.VisualizerSettings
+import com.unshoo.pixelmusic.data.visualizer.VinylRotationState
 import com.unshoo.pixelmusic.presentation.components.AlbumCarouselSection
+import com.unshoo.pixelmusic.presentation.components.VinylVisualizerArtwork
 import com.unshoo.pixelmusic.presentation.components.AutoScrollingTextOnDemand
 import com.unshoo.pixelmusic.presentation.components.LocalMaterialTheme
 import com.unshoo.pixelmusic.presentation.components.LyricsSheet
@@ -126,6 +129,7 @@ import com.unshoo.pixelmusic.presentation.components.subcomps.FetchLyricsDialog
 import com.unshoo.pixelmusic.presentation.viewmodel.LyricsSearchUiState
 import com.unshoo.pixelmusic.presentation.viewmodel.PlayerSheetState
 import com.unshoo.pixelmusic.presentation.viewmodel.PlayerViewModel
+import androidx.compose.ui.graphics.toArgb
 import com.unshoo.pixelmusic.ui.theme.RoundedSans
 import com.unshoo.pixelmusic.utils.AudioMetaUtils.mimeTypeToFormat
 import com.unshoo.pixelmusic.utils.LyricsImportFailureReason
@@ -233,6 +237,7 @@ fun FullPlayerContent(
     }
 
     val song = currentSong ?: retainedSong ?: return
+    val vinylRotationState = remember { mutableStateOf(VinylRotationState(0f, 0f)) }
     var showSongInfoBottomSheet by remember { mutableStateOf(false) }
     var showLyricsSheet by remember { mutableStateOf(false) }
     var showArtistPicker by rememberSaveable { mutableStateOf(false) }
@@ -242,6 +247,8 @@ fun FullPlayerContent(
     val lyricsSearchUiState by playerViewModel.lyricsSearchUiState.collectAsStateWithLifecycle()
 
     val fullPlayerSlice by playerViewModel.fullPlayerSlice.collectAsStateWithLifecycle()
+    val visualizerSettings by playerViewModel.visualizerSettings.collectAsStateWithLifecycle()
+    val albumArtworkColorScheme by playerViewModel.currentAlbumArtColorSchemePair.collectAsStateWithLifecycle()
     val currentSongArtists = fullPlayerSlice.currentSongArtists
     val lyricsSyncOffset = fullPlayerSlice.lyricsSyncOffset
     val albumArtQuality = fullPlayerSlice.albumArtQuality
@@ -303,6 +310,11 @@ fun FullPlayerContent(
 
     val playerOnBaseColor = LocalMaterialTheme.current.onPrimaryContainer
     val playerAccentColor = LocalMaterialTheme.current.primary
+    val visualizerAccentColor = if (visualizerSettings.artworkColorsEnabled) {
+        albumArtworkColorScheme?.dark?.primary?.toArgb() ?: playerAccentColor.toArgb()
+    } else {
+        playerAccentColor.toArgb()
+    }
     val playerOnAccentColor = LocalMaterialTheme.current.onPrimary
     val transportPlayPauseColors = expressivePlayPauseButtonColors(LocalMaterialTheme.current)
     val transportSkipColors = expressiveSkipButtonColors(LocalMaterialTheme.current)
@@ -521,6 +533,9 @@ fun FullPlayerContent(
             placeholderColor = placeholderColor,
             placeholderOnColor = placeholderOnColor,
             albumArtQuality = albumArtQuality,
+            visualizerSettings = visualizerSettings,
+            vinylRotationState = vinylRotationState,
+            visualizerAccentColor = visualizerAccentColor,
             requestedScrollIndex = pendingCarouselIndex,
             onSongSelected = onAlbumSongSelected,
             onAlbumClick = { albumSong ->
@@ -904,6 +919,9 @@ private fun FullPlayerAlbumCoverSection(
     placeholderColor: Color,
     placeholderOnColor: Color,
     albumArtQuality: AlbumArtQuality,
+    visualizerSettings: VisualizerSettings,
+    vinylRotationState: androidx.compose.runtime.MutableState<VinylRotationState>,
+    visualizerAccentColor: Int,
     requestedScrollIndex: Int?,
     onSongSelected: (Song, Int) -> Unit,
     onAlbumClick: (Song) -> Unit,
@@ -984,7 +1002,19 @@ private fun FullPlayerAlbumCoverSection(
                         scaleX = albumArtScale
                         scaleY = albumArtScale
                     },
-                albumArtQuality = albumArtQuality
+                albumArtQuality = albumArtQuality,
+                focusedArtworkContent = { focusedSong, itemModifier ->
+                    VinylVisualizerArtwork(
+                        song = focusedSong,
+                        modifier = itemModifier,
+                        settings = visualizerSettings,
+                        rotationState = vinylRotationState,
+                        accentColor = visualizerAccentColor,
+                        albumArtQuality = albumArtQuality,
+                        isPlaying = isPlayingProvider(),
+                        expansionFractionProvider = expansionFractionProvider
+                    )
+                }
             )
         }
     }

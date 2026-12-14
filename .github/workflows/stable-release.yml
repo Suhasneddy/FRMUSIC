@@ -1,0 +1,99 @@
+name: Stable Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stable-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6.2.0
+
+      - name: Configure shared release signing key
+        env:
+          CI_KEYSTORE_B64: ${{ secrets.CI_KEYSTORE_B64 }}
+          CI_KEYSTORE_PASSWORD: ${{ secrets.CI_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CI_KEYSTORE_B64" ] || [ -z "$CI_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Stable release signing secrets are not configured."
+            exit 1
+          fi
+          printf '%s' "$CI_KEYSTORE_B64" | base64 -d > pixelplayeross-ci.jks
+          {
+            echo "storeFile=pixelplayeross-ci.jks"
+            echo "storePassword=$CI_KEYSTORE_PASSWORD"
+            echo "keyAlias=pixelplayeross-ci-key"
+            echo "keyPassword=$CI_KEYSTORE_PASSWORD"
+          } > keystore.properties
+
+      - name: Verify tag and app version
+        run: |
+          set -euo pipefail
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          APP_VERSION="$(grep '^APP_VERSION_NAME=' gradle.properties | cut -d= -f2)"
+          if [ "$TAG_VERSION" != "$APP_VERSION" ]; then
+            echo "::error::Tag version $TAG_VERSION does not match app version $APP_VERSION."
+            exit 1
+          fi
+
+      - name: Build signed release APKs
+        run: ./gradlew :app:assembleRelease -Ppixelplayer.enableAbiSplits=true
+
+      - name: Verify and stage release APKs
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS_VERSION="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          AAPT2="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt2"
+          APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner"
+          APP_VERSION="${GITHUB_REF_NAME#v}"
+          APP_VERSION_CODE="$(grep '^APP_VERSION_CODE=' gradle.properties | cut -d= -f2)"
+          mkdir -p release-apks
+          for abi in arm64-v8a armeabi-v7a; do
+            apk="app/build/outputs/apk/release/app-$abi-release.apk"
+            "$AAPT2" dump badging "$apk" > "release-apks/$abi-badging.txt"
+            grep -F "package: name='com.unshoo.pixelmusic' versionCode='$APP_VERSION_CODE' versionName='$APP_VERSION'" \
+              "release-apks/$abi-badging.txt"
+            "$APKSIGNER" verify --verbose "$apk"
+            cp "$apk" "release-apks/FRMUSIC-v$APP_VERSION-$abi.apk"
+          done
+
+      - name: Create stable GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APP_VERSION="${GITHUB_REF_NAME#v}"
+          awk -v version="$APP_VERSION" \
+            'index($0, "## [" version "]") == 1 { found=1; next } found && /^## \[/ { exit } found { print }' \
+            CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::No changelog entry found for $APP_VERSION."
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            --title "FRMUSIC v$APP_VERSION" \
+            --notes-file release-notes.md \
+            --latest \
+            release-apks/FRMUSIC-v$APP_VERSION-arm64-v8a.apk \
+            release-apks/FRMUSIC-v$APP_VERSION-armeabi-v7a.apk

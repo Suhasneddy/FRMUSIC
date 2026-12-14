@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5] - 2026-12-15
+
+### Added
+- Add a vinyl-inspired Now Playing visualizer with playback-aware artwork rotation, flowing radial rays, audio analysis, artwork colors, and configurable motion and battery settings.
+- Replace the circular widget's straight bars with a static, track-specific wavy pattern colored from album artwork.
+
 ## [0.3.4] - 2026-12-14
 
 ### Added

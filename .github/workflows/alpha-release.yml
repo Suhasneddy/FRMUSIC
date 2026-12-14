@@ -25,6 +25,7 @@ concurrency:
 
 jobs:
   build-and-release:
+    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[stable-release]') }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
 
     steps:

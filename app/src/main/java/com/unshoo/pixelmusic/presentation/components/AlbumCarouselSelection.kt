@@ -42,7 +42,8 @@ fun AlbumCarouselSection(
     modifier: Modifier = Modifier,
     carouselStyle: String = CarouselStyle.NO_PEEK,
     itemSpacing: Dp = 8.dp,
-    albumArtQuality: AlbumArtQuality = AlbumArtQuality.MEDIUM
+    albumArtQuality: AlbumArtQuality = AlbumArtQuality.MEDIUM,
+    focusedArtworkContent: (@Composable (Song, Modifier) -> Unit)? = null
 ) {
     if (queue.isEmpty()) return
 
@@ -163,12 +164,16 @@ fun AlbumCarouselSection(
                             onClick = { onAlbumClick(song) }
                         )
                 ) {
-                    OptimizedAlbumArt(
-                        uri = song.albumArtUriString,
-                        title = song.title,
-                        modifier = Modifier.fillMaxSize(),
-                        targetSize = targetSize
-                    )
+                    if (isFocusedItem && focusedArtworkContent != null) {
+                        focusedArtworkContent(song, Modifier.fillMaxSize())
+                    } else {
+                        OptimizedAlbumArt(
+                            uri = song.albumArtUriString,
+                            title = song.title,
+                            modifier = Modifier.fillMaxSize(),
+                            targetSize = targetSize
+                        )
+                    }
                 }
             }
         )
