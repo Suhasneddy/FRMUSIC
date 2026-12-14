@@ -74,11 +74,11 @@ val DarkColorScheme = darkColorScheme(
     tertiary = PixelPlayerOrange,
     background = PixelPlayerPurpleDark,
     surface = PixelPlayerSurface,
-    onPrimary = PixelPlayerWhite,
+    onPrimary = PixelPlayerBlack,
     onSecondary = PixelPlayerWhite,
     onTertiary = PixelPlayerWhite,
     onBackground = PixelPlayerWhite,
-    onSurface = PixelPlayerLightPurple,
+    onSurface = PixelPlayerWhite,
     error = Color(0xFFFF5252),
     onError = PixelPlayerWhite
 )

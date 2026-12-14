@@ -1,6 +1,12 @@
 ﻿package com.unshoo.pixelmusic.presentation.screens
 
 import com.unshoo.pixelmusic.presentation.navigation.navigateSafely
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetHost
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Build
+import com.unshoo.pixelmusic.ui.glancewidget.PixelPlayerGlanceWidgetReceiver
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -46,6 +52,7 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -287,7 +294,7 @@ fun SettingsScreen(
                         it != SettingsCategory.DEVICE_CAPABILITIES
                     }
 
-                    val totalItems = mainCategories.size + 4
+                    val totalItems = mainCategories.size + 5
                     fun shapeFor(index: Int) =
                         when {
                             totalItems == 1 -> RoundedCornerShape(24.dp)
@@ -349,6 +356,36 @@ fun SettingsScreen(
                         icon = Icons.Rounded.AccountCircle,
                         colors = getAccountsColors(isDark),
                         onClick = { navController.navigateSafely(Screen.Accounts.createRoute()) },
+                        shape = shapeFor(itemIndex)
+                    )
+                    if (itemIndex < totalItems - 1) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                    }
+                    itemIndex++
+
+                    ExpressiveNavigationItem(
+                        title = stringResource(R.string.widget_add_home_title),
+                        subtitle = stringResource(R.string.widget_add_home_subtitle),
+                        icon = Icons.Rounded.Home,
+                        colors = getDownloadsColors(isDark),
+                        onClick = {
+                            val provider = ComponentName(context, PixelPlayerGlanceWidgetReceiver::class.java)
+                            val appWidgetManager = AppWidgetManager.getInstance(context)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                appWidgetManager.canRequestPinAppWidget()
+                            ) {
+                                appWidgetManager.requestPinAppWidget(provider, null, null)
+                            } else {
+                                val host = AppWidgetHost(context, 0x5049584C)
+                                val appWidgetId = host.allocateAppWidgetId()
+                                context.startActivity(
+                                    Intent(AppWidgetManager.ACTION_APPWIDGET_PICK)
+                                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider)
+                                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        },
                         shape = shapeFor(itemIndex)
                     )
                     if (itemIndex < totalItems - 1) {

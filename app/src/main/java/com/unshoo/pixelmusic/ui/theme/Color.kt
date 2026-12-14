@@ -2,14 +2,14 @@
 
 import androidx.compose.ui.graphics.Color
 
-val PixelPlayerPurpleDark = Color(0xFF1E1234)
-val PixelPlayerPurplePrimary = Color(0xFFAB47BC)
-val PixelPlayerPink = Color(0xFFF06292)
+val PixelPlayerPurpleDark = Color(0xFF0B0B10)
+val PixelPlayerPurplePrimary = Color(0xFFF4A6C1)
+val PixelPlayerPink = Color(0xFFF48FB1)
 val PixelPlayerOrange = Color(0xFFFF8A65)
 val PixelPlayerLightPurple = Color(0xFFE1BEE7)
 val PixelPlayerWhite = Color(0xFFFFFFFF)
 val PixelPlayerBlack = Color(0xFF000000)
-val PixelPlayerSurface = Color(0xFF2A1F40)
+val PixelPlayerSurface = Color(0xFF18181F)
 
 val LightBackground = Color(0xFFF7F2FF)
 val LightSurface = Color(0xFFFBF8FF)

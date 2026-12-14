@@ -1590,6 +1590,7 @@ class MusicService : MediaSessionService() {
         if (old.isShuffleEnabled != new.isShuffleEnabled) return true
         if (old.repeatMode != new.repeatMode) return true
         if (old.totalDurationMs != new.totalDurationMs) return true
+        if (old.isExpanded != new.isExpanded) return true
 
         val drift = kotlin.math.abs(old.currentPositionMs - new.currentPositionMs)
         return drift > 3000L
@@ -1706,7 +1707,13 @@ class MusicService : MediaSessionService() {
                 darkPrevNextIcon = it.dark.primary.toArgb()
             )
         }
+
         val isFavorite = isSongFavorite(mediaId)
+        val isExpanded = PlayerInfoStateDefinition
+            .getDataStore(applicationContext, "pixelplayer")
+            .data
+            .first()
+            .isExpanded
         val queueItems = mutableListOf<com.unshoo.pixelmusic.data.model.QueueItem>()
         if (!snapshotTimeline.isEmpty) {
             val window = Timeline.Window()
@@ -1751,6 +1758,7 @@ class MusicService : MediaSessionService() {
             themeColors = widgetColors,
             isShuffleEnabled = shuffleEnabled,
             repeatMode = repeatMode,
+            isExpanded = isExpanded,
         )
     }
 

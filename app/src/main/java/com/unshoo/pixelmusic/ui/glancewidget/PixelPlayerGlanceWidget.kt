@@ -3,6 +3,12 @@
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.BitmapShader
+import android.graphics.Shader
+import android.graphics.Matrix
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -121,7 +127,9 @@ class PixelPlayerGlanceWidget : GlanceAppWidget() {
                         modifier = baseModifier,
                         backgroundColor = actualBackgroundColor,
                         bgCornerRadius = 60.dp,
-                        isPlaying = isPlaying
+                        isPlaying = isPlaying,
+                        playerInfo = playerInfo,
+                        context = context
                     )
                     size.height <= GABE_TWO_HEIGHT_LAYOUT_SIZE.height -> GabeTwoHeightWidgetLayout(
                         modifier = baseModifier,
@@ -531,31 +539,195 @@ class PixelPlayerGlanceWidget : GlanceAppWidget() {
         }
     }
 
+    private fun createCircularWidgetBitmap(
+        playerInfo: com.unshoo.pixelmusic.data.model.PlayerInfo,
+        accentColor: Int
+    ): Bitmap {
+        val size = 320
+        val center = size / 2f
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            style = Paint.Style.STROKE
+            strokeWidth = 7f
+            strokeCap = Paint.Cap.ROUND
+            alpha = if (playerInfo.isPlaying) 255 else 145
+        }
+
+        val profileSeed = (playerInfo.songTitle + playerInfo.artistName).hashCode()
+        val barCount = 20
+        for (index in 0 until barCount) {
+            val angleDegrees = index * 360f / barCount
+            val angleRadians = Math.toRadians(angleDegrees.toDouble())
+            val profileValue = (kotlin.math.abs(profileSeed * (index + 3)) % 22).toFloat()
+            val baseInner = 112f
+            val baseLength = if (playerInfo.isPlaying) 18f + profileValue else 8f + profileValue * 0.35f
+            val innerRadius = baseInner
+            val outerRadius = baseInner + baseLength
+            val startX = center + kotlin.math.cos(angleRadians).toFloat() * innerRadius
+            val startY = center + kotlin.math.sin(angleRadians).toFloat() * innerRadius
+            val endX = center + kotlin.math.cos(angleRadians).toFloat() * outerRadius
+            val endY = center + kotlin.math.sin(angleRadians).toFloat() * outerRadius
+            canvas.drawLine(startX, startY, endX, endY, linePaint)
+        }
+
+        val showText = playerInfo.currentPositionMs / 18_000L % 2L == 1L
+        val art = playerInfo.albumArtBitmapData?.let {
+            BitmapFactory.decodeByteArray(it, 0, it.size)
+        }
+        val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (art != null && !showText) {
+            val shader = BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            val matrix = Matrix()
+            val scale = kotlin.math.max(196f / art.width, 196f / art.height)
+            val scaledWidth = art.width * scale
+            val scaledHeight = art.height * scale
+            matrix.setScale(scale, scale)
+            matrix.postTranslate(
+                center - scaledWidth / 2f,
+                center - scaledHeight / 2f
+            )
+            shader.setLocalMatrix(matrix)
+            centerPaint.shader = shader
+            canvas.drawCircle(center, center, 98f, centerPaint)
+        } else {
+            centerPaint.color = 0xFF18181F.toInt()
+            canvas.drawCircle(center, center, 98f, centerPaint)
+
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFFFFFFF.toInt()
+                textAlign = Paint.Align.CENTER
+                textSize = 30f
+                isFakeBoldText = true
+            }
+            val artistPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFF2D6E1.toInt()
+                textAlign = Paint.Align.CENTER
+                textSize = 20f
+            }
+            val title = playerInfo.songTitle.ifBlank { "PixelMusic" }
+            val artist = playerInfo.artistName.ifBlank { "Music player" }
+            val shortTitle = if (title.length > 18) title.take(17) + "…" else title
+            val shortArtist = if (artist.length > 22) artist.take(21) + "…" else artist
+            canvas.drawText(shortTitle, center, center - 8f, titlePaint)
+            canvas.drawText(shortArtist, center, center + 28f, artistPaint)
+        }
+
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            style = Paint.Style.STROKE
+            strokeWidth = 5f
+            alpha = 220
+        }
+        canvas.drawCircle(center, center, 101f, borderPaint)
+        return bitmap
+    }
+
     @Composable
     fun OneByOneWidgetLayout(
         modifier: GlanceModifier,
         backgroundColor: ColorProvider,
         bgCornerRadius: Dp,
-        isPlaying: Boolean
+        isPlaying: Boolean,
+        playerInfo: com.unshoo.pixelmusic.data.model.PlayerInfo,
+        context: Context
     ) {
         val primaryContainerColor = GlanceTheme.colors.primaryContainer
         val onPrimaryContainerColor = GlanceTheme.colors.onPrimaryContainer
-
-        Box(
-            modifier = modifier
-                .background(backgroundColor)
-                .cornerRadius(bgCornerRadius)
-                .padding(16.dp),
-            contentAlignment = Alignment.Center
+        val accentColor = playerInfo.themeColors?.darkPlayPauseBackground
+            ?.let { android.graphics.Color.rgb(
+                (it ushr 16) and 0xff,
+                (it ushr 8) and 0xff,
+                it and 0xff
+            ) } ?: 0xFFF48FB1.toInt()
+        val hasTrack = playerInfo.songTitle.isNotBlank()
+        val circularBitmap = remember(
+            playerInfo.albumArtBitmapData,
+            playerInfo.songTitle,
+            playerInfo.artistName,
+            playerInfo.isPlaying,
+            playerInfo.currentPositionMs,
+            accentColor
         ) {
-            PlayPauseButtonGlance(
-                modifier = GlanceModifier.fillMaxSize(),
-                backgroundColor = primaryContainerColor,
-                iconColor = onPrimaryContainerColor,
-                isPlaying = isPlaying,
-                iconSize = 36.dp,
-                cornerRadius = 30.dp
+            createCircularWidgetBitmap(
+                playerInfo = playerInfo,
+                accentColor = accentColor
             )
+        }
+
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Image(
+                provider = ImageProvider(circularBitmap),
+                contentDescription = if (hasTrack) {
+                    context.getString(R.string.cd_album_art_for_title, playerInfo.songTitle)
+                } else {
+                    context.getString(R.string.app_name)
+                },
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .clickable(
+                        actionRunCallback<PlayerControlActionCallback>(
+                            actionParametersOf(
+                                PlayerActions.key to PlayerActions.EXPAND_TOGGLE
+                            )
+                        )
+                    ),
+                contentScale = ContentScale.Fit
+            )
+
+            if (hasTrack && playerInfo.isExpanded) {
+                Row(
+                    modifier = GlanceModifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    PreviousButton(
+                        modifier = GlanceModifier.size(34.dp),
+                        backgroundColor = primaryContainerColor,
+                        iconColor = onPrimaryContainerColor,
+                        cornerRadius = 17.dp,
+                        iconSize = 18.dp
+                    )
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    PlayPauseButton(
+                        modifier = GlanceModifier.size(38.dp),
+                        isPlaying = playerInfo.isPlaying,
+                        backgroundColor = primaryContainerColor,
+                        iconColor = onPrimaryContainerColor,
+                        cornerRadius = 19.dp,
+                        iconSize = 20.dp
+                    )
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                    NextButton(
+                        modifier = GlanceModifier.size(34.dp),
+                        backgroundColor = primaryContainerColor,
+                        iconColor = onPrimaryContainerColor,
+                        cornerRadius = 17.dp,
+                        iconSize = 18.dp
+                    )
+                }
+            }
+
+            Box(
+                modifier = GlanceModifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(28.dp)
+                    .background(primaryContainerColor)
+                    .cornerRadius(14.dp)
+                    .clickable(actionStartActivity<MainActivity>())
+                    .padding(6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.rounded_arrow_forward_24),
+                    contentDescription = context.getString(R.string.widget_tap_to_open),
+                    modifier = GlanceModifier.fillMaxSize(),
+                    colorFilter = ColorFilter.tint(onPrimaryContainerColor)
+                )
+            }
         }
     }
 

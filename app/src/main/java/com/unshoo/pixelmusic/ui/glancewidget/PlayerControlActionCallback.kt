@@ -8,7 +8,10 @@ import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.media3.common.util.UnstableApi
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.datastore.core.updateData
 import com.unshoo.pixelmusic.data.service.MusicService
+import com.unshoo.pixelmusic.ui.glancewidget.PlayerInfoStateDefinition.playerInfoDataStore
 import timber.log.Timber
 
 class PlayerControlActionCallback : ActionCallback {
@@ -25,6 +28,14 @@ class PlayerControlActionCallback : ActionCallback {
 
         if (action == null) {
             Timber.tag(TAG).w("Action key not found in parameters.")
+            return
+        }
+
+        if (action == PlayerActions.EXPAND_TOGGLE) {
+            context.playerInfoDataStore.updateData { it.copy(isExpanded = !it.isExpanded) }
+            GlanceAppWidgetManager(context)
+                .getGlanceIds(PixelPlayerGlanceWidget::class.java)
+                .forEach { PixelPlayerGlanceWidget().update(context, it) }
             return
         }
 
@@ -80,4 +91,5 @@ object PlayerActions {
     const val PLAY_FROM_QUEUE = "com.unshoo.pixelmusic.ACTION_WIDGET_PLAY_FROM_QUEUE"
     const val SHUFFLE = "com.unshoo.pixelmusic.ACTION_WIDGET_SHUFFLE"
     const val REPEAT = "com.unshoo.pixelmusic.ACTION_WIDGET_REPEAT"
+    const val EXPAND_TOGGLE = "com.unshoo.pixelmusic.ACTION_WIDGET_EXPAND_TOGGLE"
 }

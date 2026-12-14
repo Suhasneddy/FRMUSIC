@@ -24,7 +24,7 @@ object PlayerInfoStateDefinition : GlanceStateDefinition<PlayerInfo> {
         coerceInputValues = true
     }
 
-    private val Context.playerInfoDataStore: DataStore<PlayerInfo> by dataStore(
+    val Context.playerInfoDataStore: DataStore<PlayerInfo> by dataStore(
         fileName = DATASTORE_FILE_NAME,
         serializer = PlayerInfoJsonSerializer(json)
     )
