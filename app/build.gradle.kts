@@ -144,8 +144,8 @@ android {
 
     splits {
         abi {
-            isEnable = enableAbiSplits
             reset()
+            isEnable = enableAbiSplits
             if (enableAbiSplits) {
                 include("arm64-v8a", "armeabi-v7a")
                 isUniversalApk = false

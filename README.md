@@ -26,9 +26,9 @@
 
 ## Android APK
 
-Download the arm64-v8a debug APK for the redesigned FRMUSIC app:
+Download the universal debug APK for the redesigned FRMUSIC app (supports arm64 and 32-bit ARM devices):
 
-- [Download FRMUSIC v0.3.0 for Android](https://github.com/Suhasneddy/FRMUSIC/releases/latest)
+- [Download FRMUSIC v0.3.1 for Android](https://github.com/Suhasneddy/FRMUSIC/releases/latest)
 
 On Android, enable installation from your browser or file manager if prompted.
 
