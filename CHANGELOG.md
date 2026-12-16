@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6] - 2026-12-17
+
+### Added
+- Animate the circular home-screen widget with a smoothly rotating album-art record and flowing, track-specific radial waves.
+- Keep widget animation synchronized with playback, easing the artwork to a stop when playback is paused.
+
 ## [3.5] - 2026-12-15
 
 ### Added

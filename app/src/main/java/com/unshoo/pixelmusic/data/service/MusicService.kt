@@ -936,6 +936,8 @@ class MusicService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        widgetAnimationJob?.cancel()
+        widgetAnimationJob = null
         PlaybackActivityTracker.setPlaybackActive(false)
         listeningStatsTracker.finalizeCurrentSession(forceSynchronousPersistence = true)
         reportNavidromePlayback("stopped")
@@ -1561,6 +1563,11 @@ class MusicService : MediaSessionService() {
     private var mediaSessionButtonRefreshJob: Job? = null
     private var lastAppliedMediaButtonSignature: String? = null
     private val widgetStateDebounceMs = 300L
+    private var widgetAnimationJob: Job? = null
+    private var widgetAnimationElapsedMs = 0L
+    private var widgetArtworkRotationDegrees = 0f
+    private var widgetArtworkRotationVelocity = 0f
+    private var widgetAnimationTrackIdentity: String? = null
 
     private fun requestWidgetFullUpdate(force: Boolean = false) {
         debouncedWidgetUpdateJob?.cancel()
@@ -1582,6 +1589,7 @@ class MusicService : MediaSessionService() {
     private fun shouldUpdateWidget(old: PlayerInfo, new: PlayerInfo): Boolean {
         if (old.songTitle != new.songTitle) return true
         if (old.artistName != new.artistName) return true
+        if (old.trackIdentity != new.trackIdentity) return true
         if (old.isPlaying != new.isPlaying) return true
         if (old.albumArtUri != new.albumArtUri) return true
         if ((old.albumArtBitmapData == null) != (new.albumArtBitmapData == null)) return true
@@ -1606,6 +1614,7 @@ class MusicService : MediaSessionService() {
             lastWidgetPlayerInfo = playerInfo
             updateGlanceWidgets(playerInfo)
         }
+        ensureCircularWidgetAnimationLoop(playerInfo.isPlaying)
     }
 
     private suspend fun buildPlayerInfo(): PlayerInfo {
@@ -1749,6 +1758,8 @@ class MusicService : MediaSessionService() {
         return PlayerInfo(
             songTitle = title,
             artistName = artist,
+            trackIdentity = mediaId?.takeIf { it.isNotBlank() }
+                ?: listOf(title, artist, artUriString.orEmpty()).joinToString("|"),
             isPlaying = isPlaying,
             albumArtUri = artUriString,
             albumArtBitmapData = artBytes,
@@ -1996,6 +2007,75 @@ class MusicService : MediaSessionService() {
         }
         return output.toByteArray().takeIf { it.isNotEmpty() }
     }
+
+    private fun ensureCircularWidgetAnimationLoop(isPlaying: Boolean) {
+        val trackIdentity = lastWidgetPlayerInfo?.trackIdentity
+        if (trackIdentity != widgetAnimationTrackIdentity) {
+            widgetAnimationTrackIdentity = trackIdentity
+            widgetAnimationElapsedMs = 0L
+        }
+
+        if (isPlaying) {
+            if (widgetAnimationJob?.isActive == true) return
+        } else if (widgetAnimationJob?.isActive == true &&
+            widgetArtworkRotationVelocity > 0.1f
+        ) {
+            return
+        } else if (widgetAnimationJob?.isActive == true) {
+            widgetAnimationJob?.cancel()
+            widgetAnimationJob = null
+            return
+        }
+
+        widgetAnimationJob?.cancel()
+        widgetAnimationJob = serviceScope.launch {
+            val deltaSeconds = 0.2f
+            while (true) {
+                val playerIsPlaying = withContext(Dispatchers.Main) {
+                    engine.masterPlayer.isPlaying
+                }
+                val targetVelocity = if (playerIsPlaying) 18f else 0f
+                val response = 1f - kotlin.math.exp(
+                    -(deltaSeconds / if (playerIsPlaying) 0.45f else 0.65f)
+                )
+                val previousVelocity = widgetArtworkRotationVelocity
+                widgetArtworkRotationVelocity +=
+                    (targetVelocity - widgetArtworkRotationVelocity) * response
+                widgetArtworkRotationDegrees = (
+                    widgetArtworkRotationDegrees +
+                        (previousVelocity + widgetArtworkRotationVelocity) * 0.5f * deltaSeconds
+                    ).mod(360f)
+                widgetAnimationElapsedMs += 200L
+
+                val baseState = lastWidgetPlayerInfo ?: break
+                val frameState = baseState.copy(
+                    isPlaying = playerIsPlaying,
+                    animationElapsedMs = widgetAnimationElapsedMs,
+                    artworkRotationDegrees = widgetArtworkRotationDegrees
+                )
+                updateCircularGlanceWidget(frameState)
+
+                if (!playerIsPlaying && widgetArtworkRotationVelocity < 0.1f) {
+                    widgetArtworkRotationVelocity = 0f
+                    break
+                }
+                delay(200L)
+            }
+            widgetAnimationJob = null
+        }
+    }
+
+    private suspend fun updateCircularGlanceWidget(playerInfo: PlayerInfo) =
+        withContext(Dispatchers.IO) {
+            val glanceManager = GlanceAppWidgetManager(applicationContext)
+            val ids = glanceManager.getGlanceIds(CircularVisualizerWidget::class.java)
+            ids.forEach { id ->
+                updateAppWidgetState(applicationContext, PlayerInfoStateDefinition, id) {
+                    playerInfo.toWidgetTransportState()
+                }
+                CircularVisualizerWidget().update(applicationContext, id)
+            }
+        }
 
     private suspend fun updateGlanceWidgets(playerInfo: PlayerInfo) = withContext(Dispatchers.IO) {
         try {

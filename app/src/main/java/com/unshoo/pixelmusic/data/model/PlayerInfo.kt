@@ -57,10 +57,13 @@ data class WidgetThemeColors(
 data class PlayerInfo(
     val songTitle: String = "",
     val artistName: String = "",
+    val trackIdentity: String? = null,
     val isPlaying: Boolean = false,
     val albumArtUri: String? = null,
     val albumArtBitmapData: ByteArray? = null,
     val currentPositionMs: Long = 0L,
+    val animationElapsedMs: Long = 0L,
+    val artworkRotationDegrees: Float = 0f,
     val totalDurationMs: Long = 0L,
     val isFavorite: Boolean = false,
     val lyrics: Lyrics? = null,
@@ -79,6 +82,7 @@ data class PlayerInfo(
 
         if (songTitle != other.songTitle) return false
         if (artistName != other.artistName) return false
+        if (trackIdentity != other.trackIdentity) return false
         if (isPlaying != other.isPlaying) return false
         if (albumArtUri != other.albumArtUri) return false
         if (albumArtBitmapData != null) {
@@ -86,6 +90,8 @@ data class PlayerInfo(
             if (!albumArtBitmapData.contentEquals(other.albumArtBitmapData)) return false
         } else if (other.albumArtBitmapData != null) return false
         if (currentPositionMs != other.currentPositionMs) return false
+        if (animationElapsedMs != other.animationElapsedMs) return false
+        if (artworkRotationDegrees != other.artworkRotationDegrees) return false
         if (totalDurationMs != other.totalDurationMs) return false
         if (isFavorite != other.isFavorite) return false
         if (queue != other.queue) return false
@@ -102,10 +108,13 @@ data class PlayerInfo(
     override fun hashCode(): Int {
         var result = songTitle.hashCode()
         result = 31 * result + artistName.hashCode()
+        result = 31 * result + (trackIdentity?.hashCode() ?: 0)
         result = 31 * result + isPlaying.hashCode()
         result = 31 * result + (albumArtUri?.hashCode() ?: 0)
         result = 31 * result + (albumArtBitmapData?.contentHashCode() ?: 0)
         result = 31 * result + currentPositionMs.hashCode()
+        result = 31 * result + animationElapsedMs.hashCode()
+        result = 31 * result + artworkRotationDegrees.hashCode()
         result = 31 * result + totalDurationMs.hashCode()
         result = 31 * result + isFavorite.hashCode()
         result = 31 * result + queue.hashCode()

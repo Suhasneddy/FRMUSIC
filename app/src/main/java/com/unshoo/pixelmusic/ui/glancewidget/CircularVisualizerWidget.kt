@@ -6,6 +6,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.BitmapShader
+import android.graphics.Matrix
+import android.graphics.Shader
+import android.graphics.RectF
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -93,21 +97,28 @@ private fun CircularVisualizerContent(
     val visualizerBitmap = remember(
         playerInfo.songTitle,
         playerInfo.artistName,
+        playerInfo.trackIdentity,
         playerInfo.isPlaying,
         hasTrack,
         accentColor,
-        playerInfo.albumArtUri
+        playerInfo.albumArtUri,
+        playerInfo.albumArtBitmapData?.contentHashCode(),
+        playerInfo.animationElapsedMs,
+        playerInfo.artworkRotationDegrees
     ) {
         createCircularVisualizerBitmap(
             profile = MusicVisualizerEngine.createProfile(
-                trackIdentifier = null,
+                trackIdentifier = playerInfo.trackIdentity,
                 artist = playerInfo.artistName,
                 title = playerInfo.songTitle,
                 album = playerInfo.albumArtUri.orEmpty()
             ),
             isPlaying = playerInfo.isPlaying,
             hasTrack = hasTrack,
-            accentColor = accentColor
+            accentColor = accentColor,
+            elapsedSeconds = playerInfo.animationElapsedMs / 1000f,
+            artworkBytes = playerInfo.albumArtBitmapData,
+            artworkRotationDegrees = playerInfo.artworkRotationDegrees
         )
     }
     val tapAction = if (hasTrack) {
@@ -131,15 +142,6 @@ private fun CircularVisualizerContent(
                 contentDescription = context.getString(R.string.circular_visualizer_widget_desc),
                 modifier = GlanceModifier.fillMaxSize().clickable(tapAction),
                 contentScale = ContentScale.Fit
-            )
-
-            AlbumArtImage(
-                modifier = GlanceModifier.size(artworkSize).clickable(tapAction),
-                bitmapData = playerInfo.albumArtBitmapData,
-                albumArtUri = playerInfo.albumArtUri,
-                size = artworkSize,
-                context = context,
-                cornerRadius = artworkSize / 2
             )
 
             if (hasTrack && playerInfo.isExpanded) {
@@ -229,7 +231,10 @@ private fun createCircularVisualizerBitmap(
     profile: VisualizerProfile,
     isPlaying: Boolean,
     hasTrack: Boolean,
-    accentColor: Int
+    accentColor: Int,
+    elapsedSeconds: Float,
+    artworkBytes: ByteArray?,
+    artworkRotationDegrees: Float
 ): Bitmap {
     val bitmap = Bitmap.createBitmap(
         VISUALIZER_BITMAP_SIZE,
@@ -257,9 +262,9 @@ private fun createCircularVisualizerBitmap(
                 profile = profile,
                 index = index,
                 count = VISUALIZER_BAR_COUNT,
-                elapsedSeconds = 0f,
+                elapsedSeconds = elapsedSeconds,
                 intensity = 0.8f,
-                isPlaying = true
+                isPlaying = isPlaying
             )
             barPaint.color = if (index % 4 < 2) palette.primary else palette.secondary
             val innerRadius = 108f
@@ -267,17 +272,56 @@ private fun createCircularVisualizerBitmap(
             val directionY = sin(ray.angleRadians).toFloat()
             val outerRadius = innerRadius + 18f + ray.extension * 250f
             val controlRadius = (innerRadius + outerRadius) / 2f
+            val normalX = -directionY
+            val normalY = directionX
+            val controlOffset = ray.curvature * 380f
             val path = Path().apply {
                 moveTo(center + directionX * innerRadius, center + directionY * innerRadius)
-                quadTo(
-                    center + directionX * controlRadius - directionY * ray.curvature * 160f,
-                    center + directionY * controlRadius + directionX * ray.curvature * 160f,
+                cubicTo(
+                    center + directionX * (innerRadius + (outerRadius - innerRadius) * 0.28f) +
+                        normalX * controlOffset * 0.35f,
+                    center + directionY * (innerRadius + (outerRadius - innerRadius) * 0.28f) +
+                        normalY * controlOffset * 0.35f,
+                    center + directionX * (innerRadius + (outerRadius - innerRadius) * 0.72f) +
+                        normalX * controlOffset,
+                    center + directionY * (innerRadius + (outerRadius - innerRadius) * 0.72f) +
+                        normalY * controlOffset,
                     center + directionX * outerRadius,
                     center + directionY * outerRadius
                 )
             }
             canvas.drawPath(path, barPaint)
         }
+    }
+
+    val artwork = artworkBytes?.let { bytes ->
+        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+    }
+    val artRadius = 85f
+    if (artwork != null) {
+        val artSize = artRadius * 2f
+        canvas.save()
+        canvas.rotate(artworkRotationDegrees, center, center)
+        val shader = BitmapShader(artwork, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        val scale = maxOf(artSize / artwork.width, artSize / artwork.height)
+        val matrix = Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(
+                center - artwork.width * scale / 2f,
+                center - artwork.height * scale / 2f
+            )
+        }
+        shader.setLocalMatrix(matrix)
+        val artworkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader }
+        val artBounds = RectF(center - artRadius, center - artRadius, center + artRadius, center + artRadius)
+        canvas.drawOval(artBounds, artworkPaint)
+        canvas.restore()
+        artwork.recycle()
+    } else {
+        val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF18181F.toInt()
+        }
+        canvas.drawCircle(center, center, artRadius, fallbackPaint)
     }
 
     val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
