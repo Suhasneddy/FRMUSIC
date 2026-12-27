@@ -2029,7 +2029,7 @@ class MusicService : MediaSessionService() {
 
         widgetAnimationJob?.cancel()
         widgetAnimationJob = serviceScope.launch {
-            val deltaSeconds = 0.2f
+            val deltaSeconds = 0.1f
             while (true) {
                 val playerIsPlaying = withContext(Dispatchers.Main) {
                     engine.masterPlayer.isPlaying
@@ -2045,7 +2045,7 @@ class MusicService : MediaSessionService() {
                     widgetArtworkRotationDegrees +
                         (previousVelocity + widgetArtworkRotationVelocity) * 0.5f * deltaSeconds
                     ).mod(360f)
-                widgetAnimationElapsedMs += 200L
+                widgetAnimationElapsedMs += 100L
 
                 val baseState = lastWidgetPlayerInfo ?: break
                 val frameState = baseState.copy(
@@ -2059,7 +2059,7 @@ class MusicService : MediaSessionService() {
                     widgetArtworkRotationVelocity = 0f
                     break
                 }
-                delay(200L)
+                delay(100L)
             }
             widgetAnimationJob = null
         }

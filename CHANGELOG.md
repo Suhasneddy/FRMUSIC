@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8] - 2026-12-27
+
+### Added
+- Redesigned the circular music widget with deterministic track-specific generative patterns.
+- Added irregular organic curved rays, independently animated secondary details, and varied pattern families.
+- Improved circular widget rendering and playback animation responsiveness.
+
 ## [3.6] - 2026-12-17
 
 ### Added

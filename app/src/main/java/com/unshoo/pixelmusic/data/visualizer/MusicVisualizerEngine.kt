@@ -9,8 +9,20 @@ import kotlin.math.sin
 data class VisualizerProfile(
     val seed: Int,
     val amplitude: Float,
-    val speedMultiplier: Float
+    val speedMultiplier: Float,
+    val patternFamily: VisualizerPatternFamily = VisualizerPatternFamily.ORGANIC_FLOW,
+    val mainRayCount: Int = 32,
+    val secondaryRayCount: Int = 18
 )
+
+enum class VisualizerPatternFamily {
+    ORGANIC_FLOW,
+    ENERGY_BURST,
+    LIQUID_WAVES,
+    SPIRAL_ENERGY,
+    ABSTRACT_FREQUENCY,
+    MINIMAL_AMBIENT
+}
 
 data class VisualizerRay(
     val angleRadians: Double,
@@ -46,10 +58,23 @@ object MusicVisualizerEngine {
         stableIdentifier.forEach { character ->
             seed = (seed xor character.code) * 0x01000193
         }
+        val family = VisualizerPatternFamily.entries[
+            stableUnit(seed, 0, 6).times(VisualizerPatternFamily.entries.size).toInt()
+                .coerceIn(0, VisualizerPatternFamily.entries.size - 1)
+        ]
+        val baseCount = when (family) {
+            VisualizerPatternFamily.MINIMAL_AMBIENT -> 22
+            VisualizerPatternFamily.ENERGY_BURST -> 38
+            VisualizerPatternFamily.LIQUID_WAVES -> 36
+            else -> 32
+        }
         return VisualizerProfile(
             seed = seed,
             amplitude = 0.72f + stableUnit(seed, 0, 1) * 0.5f,
-            speedMultiplier = 0.78f + stableUnit(seed, 0, 2) * 0.48f
+            speedMultiplier = 0.78f + stableUnit(seed, 0, 2) * 0.48f,
+            patternFamily = family,
+            mainRayCount = (baseCount + stableUnit(seed, 0, 7).times(9).toInt()).coerceIn(22, 44),
+            secondaryRayCount = (12 + stableUnit(seed, 0, 8).times(12).toInt()).coerceIn(12, 24)
         )
     }
 
@@ -64,7 +89,11 @@ object MusicVisualizerEngine {
     ): VisualizerRay {
         require(count > 0) { "Ray count must be positive." }
         val normalizedIndex = Math.floorMod(index, count)
-        val angle = TWO_PI * normalizedIndex / count
+        val equalAngle = TWO_PI * normalizedIndex / count
+        val spacingJitter = (
+            stableUnit(profile.seed, normalizedIndex, 9) - 0.5f
+        ) * (TWO_PI / count) * 0.72f
+        val angle = equalAngle + spacingJitter
         val phase = stableUnit(profile.seed, normalizedIndex, 3) * TWO_PI
         val frequency = (0.18f + stableUnit(profile.seed, normalizedIndex, 4) * 0.42f) *
             profile.speedMultiplier
@@ -81,14 +110,32 @@ object MusicVisualizerEngine {
             if (isPlaying) 1f else 0.12f
         val energy = (0.45f + band * 0.55f + primaryWave * motionScale * 0.12f)
             .coerceIn(0.2f, 1f)
+        val familyScale = when (profile.patternFamily) {
+            VisualizerPatternFamily.ENERGY_BURST -> 1.28f
+            VisualizerPatternFamily.MINIMAL_AMBIENT -> 0.72f
+            VisualizerPatternFamily.LIQUID_WAVES -> 0.92f
+            VisualizerPatternFamily.SPIRAL_ENERGY -> 1.08f
+            VisualizerPatternFamily.ABSTRACT_FREQUENCY -> 1.18f
+            VisualizerPatternFamily.ORGANIC_FLOW -> 1f
+        }
+        val lengthVariation = (
+            stableUnit(profile.seed, normalizedIndex, 5) +
+                stableUnit(profile.seed, normalizedIndex, 10) * 0.55f
+        ).coerceIn(0f, 1f)
+        val curveDirection = if (
+            stableUnit(profile.seed, normalizedIndex, 11) > 0.5f
+        ) 1f else -1f
 
         return VisualizerRay(
             angleRadians = angle.toDouble(),
-            extension = 0.055f +
-                stableUnit(profile.seed, normalizedIndex, 5) * 0.025f +
+            extension = (0.045f +
+                lengthVariation * 0.055f * familyScale +
                 primaryWave * 0.018f * motionScale * (0.55f + band) +
-                detailWave * 0.006f * motionScale,
-            curvature = (primaryWave * 0.02f + detailWave * 0.009f) * motionScale,
+                detailWave * 0.008f * motionScale).coerceAtLeast(0.035f),
+            curvature = (
+                (primaryWave * 0.025f + detailWave * 0.012f) *
+                    motionScale * curveDirection * familyScale
+            ),
             energy = energy
         )
     }

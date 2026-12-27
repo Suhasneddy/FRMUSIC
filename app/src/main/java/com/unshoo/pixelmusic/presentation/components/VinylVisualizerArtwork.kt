@@ -136,11 +136,11 @@ fun VinylVisualizerArtwork(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val radius = min(size.width, size.height) / 2f
             if (settings.radialRaysEnabled) {
-                repeat(VISUALIZER_RAY_COUNT) { index ->
+                repeat(profile.mainRayCount) { index ->
                     val ray = MusicVisualizerEngine.ray(
                         profile = profile,
                         index = index,
-                        count = VISUALIZER_RAY_COUNT,
+                        count = profile.mainRayCount,
                         elapsedSeconds = elapsedSeconds,
                         intensity = settings.movementIntensity,
                         audioBands = audioBands,
@@ -167,16 +167,60 @@ fun VinylVisualizerArtwork(
                     )
                     val path = Path().apply {
                         moveTo(start.x, start.y)
-                        quadraticTo(control.x, control.y, end.x, end.y)
+                        cubicTo(
+                            start.x + directionX * (endRadius - startRadius) * 0.28f -
+                                directionY * ray.curvature * radius * 0.35f,
+                            start.y + directionY * (endRadius - startRadius) * 0.28f +
+                                directionX * ray.curvature * radius * 0.35f,
+                            control.x - directionY * ray.curvature * radius * 0.55f,
+                            control.y + directionX * ray.curvature * radius * 0.55f,
+                            end.x,
+                            end.y
+                        )
                     }
                     drawPath(
                         path = path,
                         color = (if (index % 4 < 2) baseColor else secondaryColor)
                             .copy(alpha = 0.6f + ray.energy * 0.4f),
                         style = Stroke(
-                            width = (radius * 0.012f).coerceAtLeast(1f),
+                            width = (radius * (0.006f + ray.energy * 0.008f)).coerceAtLeast(1f),
                             cap = StrokeCap.Round
                         )
+                    )
+                }
+                repeat(profile.secondaryRayCount) { index ->
+                    val detail = MusicVisualizerEngine.ray(
+                        profile = profile,
+                        index = index,
+                        count = profile.secondaryRayCount,
+                        elapsedSeconds = elapsedSeconds,
+                        intensity = 0.45f,
+                        audioBands = audioBands,
+                        isPlaying = isPlaying
+                    )
+                    val dx = cos(detail.angleRadians).toFloat()
+                    val dy = sin(detail.angleRadians).toFloat()
+                    val startRadius = radius * 0.37f
+                    val endRadius = radius * (0.41f + detail.extension * 0.7f)
+                    val bend = detail.curvature * radius
+                    val path = Path().apply {
+                        moveTo(
+                            center.x + dx * startRadius,
+                            center.y + dy * startRadius
+                        )
+                        cubicTo(
+                            center.x + dx * (startRadius + (endRadius - startRadius) * 0.35f) - dy * bend,
+                            center.y + dy * (startRadius + (endRadius - startRadius) * 0.35f) + dx * bend,
+                            center.x + dx * (startRadius + (endRadius - startRadius) * 0.68f) + dy * bend * 0.45f,
+                            center.y + dy * (startRadius + (endRadius - startRadius) * 0.68f) - dx * bend * 0.45f,
+                            center.x + dx * endRadius,
+                            center.y + dy * endRadius
+                        )
+                    }
+                    drawPath(
+                        path = path,
+                        color = secondaryColor.copy(alpha = 0.28f + detail.energy * 0.28f),
+                        style = Stroke(width = 1f, cap = StrokeCap.Round)
                     )
                 }
             }
@@ -214,5 +258,3 @@ fun VinylVisualizerArtwork(
         }
     }
 }
-
-private const val VISUALIZER_RAY_COUNT = 20

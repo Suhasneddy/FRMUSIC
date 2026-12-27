@@ -257,16 +257,24 @@ private fun createCircularVisualizerBitmap(
             strokeCap = Paint.Cap.ROUND
             alpha = if (isPlaying) 255 else 150
         }
-        for (index in 0 until VISUALIZER_BAR_COUNT) {
+        canvas.drawCircle(center, center, 153f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+            color = palette.secondary
+            alpha = if (hasTrack) 90 else 35
+        })
+
+        for (index in 0 until profile.mainRayCount) {
             val ray = MusicVisualizerEngine.ray(
                 profile = profile,
                 index = index,
-                count = VISUALIZER_BAR_COUNT,
+                count = profile.mainRayCount,
                 elapsedSeconds = elapsedSeconds,
                 intensity = 0.8f,
                 isPlaying = isPlaying
             )
             barPaint.color = if (index % 4 < 2) palette.primary else palette.secondary
+            barPaint.strokeWidth = 3.2f + ray.energy * 4.2f
             val innerRadius = 108f
             val directionX = cos(ray.angleRadians).toFloat()
             val directionY = sin(ray.angleRadians).toFloat()
@@ -291,6 +299,43 @@ private fun createCircularVisualizerBitmap(
                 )
             }
             canvas.drawPath(path, barPaint)
+        }
+
+        val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.2f
+            strokeCap = Paint.Cap.ROUND
+        }
+        for (index in 0 until profile.secondaryRayCount) {
+            val ray = MusicVisualizerEngine.ray(
+                profile = profile,
+                index = index,
+                count = profile.secondaryRayCount,
+                elapsedSeconds = elapsedSeconds,
+                intensity = 0.55f,
+                isPlaying = isPlaying
+            )
+            val dx = cos(ray.angleRadians).toFloat()
+            val dy = sin(ray.angleRadians).toFloat()
+            val nx = -dy
+            val ny = dx
+            val startRadius = 98f
+            val endRadius = 104f + ray.extension * 180f
+            val bend = ray.curvature * 520f
+            detailPaint.color = if (index % 3 == 0) palette.secondary else palette.primary
+            detailPaint.alpha = if (isPlaying) 150 else 78
+            val path = Path().apply {
+                moveTo(center + dx * startRadius, center + dy * startRadius)
+                cubicTo(
+                    center + dx * (startRadius + (endRadius - startRadius) * 0.34f) + nx * bend,
+                    center + dy * (startRadius + (endRadius - startRadius) * 0.34f) + ny * bend,
+                    center + dx * (startRadius + (endRadius - startRadius) * 0.66f) - nx * bend * 0.55f,
+                    center + dy * (startRadius + (endRadius - startRadius) * 0.66f) - ny * bend * 0.55f,
+                    center + dx * endRadius,
+                    center + dy * endRadius
+                )
+            }
+            canvas.drawPath(path, detailPaint)
         }
     }
 
