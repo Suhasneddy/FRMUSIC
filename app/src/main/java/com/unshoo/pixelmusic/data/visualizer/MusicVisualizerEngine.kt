@@ -16,11 +16,10 @@ data class VisualizerProfile(
 )
 
 enum class VisualizerPatternFamily {
+    CLASSIC_VINYL,
     ORGANIC_FLOW,
-    ENERGY_BURST,
-    LIQUID_WAVES,
-    SPIRAL_ENERGY,
-    ABSTRACT_FREQUENCY,
+    RHYTHM_PULSE,
+    ECLIPSE,
     MINIMAL_AMBIENT
 }
 
@@ -64,8 +63,8 @@ object MusicVisualizerEngine {
         ]
         val baseCount = when (family) {
             VisualizerPatternFamily.MINIMAL_AMBIENT -> 16
-            VisualizerPatternFamily.ENERGY_BURST -> 20
-            VisualizerPatternFamily.LIQUID_WAVES -> 22
+            VisualizerPatternFamily.RHYTHM_PULSE -> 22
+            VisualizerPatternFamily.ECLIPSE -> 20
             else -> 20
         }
         return VisualizerProfile(
@@ -111,11 +110,10 @@ object MusicVisualizerEngine {
         val energy = (0.45f + band * 0.55f + primaryWave * motionScale * 0.12f)
             .coerceIn(0.2f, 1f)
         val familyScale = when (profile.patternFamily) {
-            VisualizerPatternFamily.ENERGY_BURST -> 1.28f
+            VisualizerPatternFamily.CLASSIC_VINYL -> 0.88f
             VisualizerPatternFamily.MINIMAL_AMBIENT -> 0.72f
-            VisualizerPatternFamily.LIQUID_WAVES -> 0.92f
-            VisualizerPatternFamily.SPIRAL_ENERGY -> 1.08f
-            VisualizerPatternFamily.ABSTRACT_FREQUENCY -> 1.18f
+            VisualizerPatternFamily.RHYTHM_PULSE -> 1.18f
+            VisualizerPatternFamily.ECLIPSE -> 0.82f
             VisualizerPatternFamily.ORGANIC_FLOW -> 1f
         }
         val lengthVariation = (
@@ -125,17 +123,31 @@ object MusicVisualizerEngine {
         val curveDirection = if (
             stableUnit(profile.seed, normalizedIndex, 11) > 0.5f
         ) 1f else -1f
+        val rhythmicAccent = when (normalizedIndex % 6) {
+            0 -> 0.018f
+            3 -> 0.011f
+            1, 5 -> -0.004f
+            else -> 0f
+        }.let { accent ->
+            if (profile.patternFamily == VisualizerPatternFamily.RHYTHM_PULSE) accent * 1.25f
+            else accent * 0.72f
+        }
+        val curvatureChance = stableUnit(profile.seed, normalizedIndex, 12)
+        val shouldCurve = profile.patternFamily == VisualizerPatternFamily.ORGANIC_FLOW ||
+            profile.patternFamily == VisualizerPatternFamily.CLASSIC_VINYL && curvatureChance > 0.68f ||
+            curvatureChance > 0.78f
 
         return VisualizerRay(
             angleRadians = angle.toDouble(),
             extension = (0.045f +
                 lengthVariation * 0.055f * familyScale +
+                rhythmicAccent +
                 primaryWave * 0.018f * motionScale * (0.55f + band) +
                 detailWave * 0.008f * motionScale).coerceAtLeast(0.035f),
-            curvature = (
+            curvature = if (shouldCurve) (
                 (primaryWave * 0.025f + detailWave * 0.012f) *
                     motionScale * curveDirection * familyScale * 0.42f
-            ),
+            ) else 0f,
             energy = energy
         )
     }

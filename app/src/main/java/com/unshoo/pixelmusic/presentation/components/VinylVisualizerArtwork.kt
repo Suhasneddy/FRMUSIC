@@ -183,7 +183,7 @@ fun VinylVisualizerArtwork(
                         color = (if (index % 4 < 2) baseColor else secondaryColor)
                             .copy(alpha = 0.6f + ray.energy * 0.4f),
                         style = Stroke(
-                            width = (radius * (0.006f + ray.energy * 0.008f)).coerceAtLeast(1f),
+                                width = (radius * (0.004f + ray.energy * 0.005f)).coerceAtLeast(1f),
                             cap = StrokeCap.Round
                         )
                     )

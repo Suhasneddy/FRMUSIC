@@ -148,7 +148,7 @@ private fun CircularVisualizerContent(
                 Box(
                     modifier = GlanceModifier
                         .size(artworkSize)
-                        .background(ColorProvider(Color(0xB8000000)))
+                        .background(ColorProvider(Color(0x78000000)))
                         .cornerRadius(artworkSize / 2)
                         .clickable(tapAction),
                     contentAlignment = Alignment.Center
@@ -161,11 +161,11 @@ private fun CircularVisualizerContent(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = playerInfo.songTitle,
+                            text = cleanWidgetTitle(playerInfo.songTitle),
                             maxLines = 1,
                             style = TextStyle(
                                 color = ColorProvider(Color.White),
-                                fontSize = 8.sp,
+                            fontSize = if (playerInfo.songTitle.length > 32) 7.sp else 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
@@ -176,7 +176,7 @@ private fun CircularVisualizerContent(
                                 maxLines = 1,
                                 style = TextStyle(
                                     color = ColorProvider(Color(0xFFE0E0E0)),
-                                    fontSize = 6.sp,
+                                    fontSize = 7.sp,
                                     textAlign = TextAlign.Center
                                 )
                             )
@@ -245,7 +245,7 @@ private fun createCircularVisualizerBitmap(
     val center = VISUALIZER_BITMAP_SIZE / 2f
 
     val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF171923.toInt()
+        color = 0xFF111A27.toInt()
     }
     canvas.drawCircle(center, center, 158f, backgroundPaint)
 
@@ -274,7 +274,7 @@ private fun createCircularVisualizerBitmap(
                 isPlaying = isPlaying
             )
             barPaint.color = if (index % 4 < 2) palette.primary else palette.secondary
-            barPaint.strokeWidth = 3.2f + ray.energy * 4.2f
+            barPaint.strokeWidth = 2.2f + ray.energy * 2.6f
             val innerRadius = 108f
             val directionX = cos(ray.angleRadians).toFloat()
             val directionY = sin(ray.angleRadians).toFloat()
@@ -304,7 +304,23 @@ private fun createCircularVisualizerBitmap(
     }
 
     val artwork = artworkBytes?.let { bytes ->
-        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+        val cacheKey = AlbumArtBitmapCache.getKey(bytes)
+        AlbumArtBitmapCache.getBitmap(cacheKey) ?: runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > 512 || bounds.outHeight / sampleSize > 512) {
+                sampleSize *= 2
+            }
+            val decoded = BitmapFactory.decodeByteArray(
+                bytes,
+                0,
+                bytes.size,
+                BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            )
+            decoded?.let { AlbumArtBitmapCache.putBitmap(cacheKey, it) }
+            decoded
+        }.getOrNull()
     }
     val artRadius = 85f
     if (artwork != null) {
@@ -325,7 +341,6 @@ private fun createCircularVisualizerBitmap(
         val artBounds = RectF(center - artRadius, center - artRadius, center + artRadius, center + artRadius)
         canvas.drawOval(artBounds, artworkPaint)
         canvas.restore()
-        artwork.recycle()
     } else {
         val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF18181F.toInt()
@@ -344,10 +359,19 @@ private fun createCircularVisualizerBitmap(
 }
 
 private const val VISUALIZER_BITMAP_SIZE = 320
-private const val VISUALIZER_BAR_COUNT = 20
 private val DEFAULT_ACCENT_COLOR = 0xFF8AB4F8.toInt()
 
 private val visualizerAccentCache = object : LruCache<String, Int>(128) {}
+
+private fun cleanWidgetTitle(title: String): String {
+    val prefixes = listOf(
+        Regex("""(?i)^\s*(?:youtube|ytmusic|downloaded from|download from)\s*[:\-]\s*"""),
+        Regex("""(?i)^\s*(?:[[(]?(?:official (?:music )?video|official audio|lyrics|hd)[\])]?)[\s\-:]*""")
+    )
+    var cleaned = title.trim()
+    prefixes.forEach { cleaned = cleaned.replace(it, "") }
+    return cleaned.trim().ifBlank { title.trim() }
+}
 
 private fun resolveVisualizerAccentColor(
     bitmapData: ByteArray?,

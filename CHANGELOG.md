@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0] - 2026-12-28
+
+### Changed
+- Refined the circular widget into a cleaner premium FRMUSIC visual identity.
+- Improved track-specific ray rhythm using straight, gently curved, and accented strokes.
+- Reduced stroke weight and movement intensity for a calmer, clearer visualizer.
+- Improved dark navy artwork presentation and expanded title readability.
+- Added widget artwork decoding reuse to reduce repeated bitmap processing.
+
 ## [3.9] - 2026-12-27
 
 ### Fixed
