@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9] - 2026-12-27
+
+### Fixed
+- Restored the clean 16–24 ray circular visualizer design and removed the dense flower-like pattern.
+- Reduced ray curvature and removed secondary ray clutter while preserving track-specific variations.
+- Routed widget playback controls through the existing Media3 MediaSession controller, with service fallback.
+- Improved widget control reliability when the main application is closed.
+
 ## [3.8] - 2026-12-27
 
 ### Added

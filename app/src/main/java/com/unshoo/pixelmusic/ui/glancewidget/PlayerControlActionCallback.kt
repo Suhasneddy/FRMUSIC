@@ -2,15 +2,21 @@
 
 import android.content.Context
 import android.content.Intent
+import android.content.ComponentName
 import android.os.Build
 import androidx.annotation.OptIn
 import androidx.glance.GlanceId
 import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import com.unshoo.pixelmusic.data.service.MusicService
 import com.unshoo.pixelmusic.ui.glancewidget.PlayerInfoStateDefinition.playerInfoDataStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import timber.log.Timber
 
 class PlayerControlActionCallback : ActionCallback {
@@ -40,6 +46,8 @@ class PlayerControlActionCallback : ActionCallback {
                 .forEach { CircularVisualizerWidget().update(context, it) }
             return
         }
+
+        if (executeMediaSessionAction(context, action)) return
 
         val serviceIntent = Intent(context, MusicService::class.java).apply {
             this.action = action
@@ -82,6 +90,41 @@ class PlayerControlActionCallback : ActionCallback {
         }
     }
 }
+
+@Suppress("BlockingMethodInNonBlockingContext")
+private suspend fun executeMediaSessionAction(context: Context, action: String): Boolean =
+    withContext(Dispatchers.IO) {
+        try {
+            withTimeout(3_000L) {
+                val token = SessionToken(
+                    context,
+                    ComponentName(context, MusicService::class.java)
+                )
+                val future = MediaController.Builder(context, token).buildAsync()
+                val controller = future.get()
+                try {
+                    when (action) {
+                        PlayerActions.PLAY_PAUSE -> {
+                            if (controller.playbackState == androidx.media3.common.Player.STATE_IDLE) {
+                                controller.prepare()
+                            }
+                            if (controller.isPlaying) controller.pause() else controller.play()
+                        }
+                        PlayerActions.NEXT -> controller.seekToNext()
+                        PlayerActions.PREVIOUS -> controller.seekToPrevious()
+                        else -> return@withTimeout false
+                    }
+                    true
+                } finally {
+                    MediaController.releaseFuture(future)
+                }
+            }
+        } catch (e: Exception) {
+            Timber.tag("PlayerControlCallback")
+                .w(e, "MediaSession controller action failed for %s", action)
+            false
+        }
+    }
 
 object PlayerActions {
     val key = ActionParameters.Key<String>("playerActionKey_v1")

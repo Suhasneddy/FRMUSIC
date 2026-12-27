@@ -301,42 +301,6 @@ private fun createCircularVisualizerBitmap(
             canvas.drawPath(path, barPaint)
         }
 
-        val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.2f
-            strokeCap = Paint.Cap.ROUND
-        }
-        for (index in 0 until profile.secondaryRayCount) {
-            val ray = MusicVisualizerEngine.ray(
-                profile = profile,
-                index = index,
-                count = profile.secondaryRayCount,
-                elapsedSeconds = elapsedSeconds,
-                intensity = 0.55f,
-                isPlaying = isPlaying
-            )
-            val dx = cos(ray.angleRadians).toFloat()
-            val dy = sin(ray.angleRadians).toFloat()
-            val nx = -dy
-            val ny = dx
-            val startRadius = 98f
-            val endRadius = 104f + ray.extension * 180f
-            val bend = ray.curvature * 520f
-            detailPaint.color = if (index % 3 == 0) palette.secondary else palette.primary
-            detailPaint.alpha = if (isPlaying) 150 else 78
-            val path = Path().apply {
-                moveTo(center + dx * startRadius, center + dy * startRadius)
-                cubicTo(
-                    center + dx * (startRadius + (endRadius - startRadius) * 0.34f) + nx * bend,
-                    center + dy * (startRadius + (endRadius - startRadius) * 0.34f) + ny * bend,
-                    center + dx * (startRadius + (endRadius - startRadius) * 0.66f) - nx * bend * 0.55f,
-                    center + dy * (startRadius + (endRadius - startRadius) * 0.66f) - ny * bend * 0.55f,
-                    center + dx * endRadius,
-                    center + dy * endRadius
-                )
-            }
-            canvas.drawPath(path, detailPaint)
-        }
     }
 
     val artwork = artworkBytes?.let { bytes ->

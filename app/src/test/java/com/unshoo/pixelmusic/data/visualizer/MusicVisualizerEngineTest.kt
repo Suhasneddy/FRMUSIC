@@ -41,6 +41,8 @@ class MusicVisualizerEngineTest {
         assertThat(rays.map { it.angleRadians }.toSet()).hasSize(20)
         assertThat(rays.map { it.extension }.toSet().size).isGreaterThan(1)
         assertThat(rays.all { it.energy in 0f..1f }).isTrue()
+        assertThat(firstProfile.mainRayCount).isIn(16..24)
+        assertThat(firstProfile.secondaryRayCount).isEqualTo(0)
     }
 
     @Test

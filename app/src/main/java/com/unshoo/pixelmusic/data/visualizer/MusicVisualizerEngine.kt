@@ -63,18 +63,18 @@ object MusicVisualizerEngine {
                 .coerceIn(0, VisualizerPatternFamily.entries.size - 1)
         ]
         val baseCount = when (family) {
-            VisualizerPatternFamily.MINIMAL_AMBIENT -> 22
-            VisualizerPatternFamily.ENERGY_BURST -> 38
-            VisualizerPatternFamily.LIQUID_WAVES -> 36
-            else -> 32
+            VisualizerPatternFamily.MINIMAL_AMBIENT -> 16
+            VisualizerPatternFamily.ENERGY_BURST -> 20
+            VisualizerPatternFamily.LIQUID_WAVES -> 22
+            else -> 20
         }
         return VisualizerProfile(
             seed = seed,
             amplitude = 0.72f + stableUnit(seed, 0, 1) * 0.5f,
             speedMultiplier = 0.78f + stableUnit(seed, 0, 2) * 0.48f,
             patternFamily = family,
-            mainRayCount = (baseCount + stableUnit(seed, 0, 7).times(9).toInt()).coerceIn(22, 44),
-            secondaryRayCount = (12 + stableUnit(seed, 0, 8).times(12).toInt()).coerceIn(12, 24)
+            mainRayCount = (baseCount + stableUnit(seed, 0, 7).times(5).toInt()).coerceIn(16, 24),
+            secondaryRayCount = 0
         )
     }
 
@@ -134,7 +134,7 @@ object MusicVisualizerEngine {
                 detailWave * 0.008f * motionScale).coerceAtLeast(0.035f),
             curvature = (
                 (primaryWave * 0.025f + detailWave * 0.012f) *
-                    motionScale * curveDirection * familyScale
+                    motionScale * curveDirection * familyScale * 0.42f
             ),
             energy = energy
         )
