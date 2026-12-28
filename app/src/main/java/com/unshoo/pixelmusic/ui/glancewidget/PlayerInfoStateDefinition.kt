@@ -1,19 +1,20 @@
 ﻿package com.unshoo.pixelmusic.ui.glancewidget
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.Serializer
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStore
-import androidx.datastore.preferences.protobuf.InvalidProtocolBufferException
 import androidx.glance.state.GlanceStateDefinition
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.File
 import com.unshoo.pixelmusic.data.model.PlayerInfo
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okio.IOException
-import java.io.File
 
 object PlayerInfoStateDefinition : GlanceStateDefinition<PlayerInfo> {
     private const val DATASTORE_FILE_NAME = "pixelPlayPlayerInfo_v1_json"
@@ -26,6 +27,14 @@ object PlayerInfoStateDefinition : GlanceStateDefinition<PlayerInfo> {
 
     val Context.playerInfoDataStore: DataStore<PlayerInfo> by dataStore(
         fileName = DATASTORE_FILE_NAME,
+        corruptionHandler = ReplaceFileCorruptionHandler { exception ->
+            Log.e(
+                WIDGET_ERROR_TAG,
+                "Widget state was corrupt; restoring empty playback state",
+                exception
+            )
+            PlayerInfo()
+        },
         serializer = PlayerInfoJsonSerializer(json)
     )
 

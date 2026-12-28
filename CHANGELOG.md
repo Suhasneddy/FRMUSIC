@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1] - 2026-12-28
+
+### Added
+- Added Glance composition failure diagnostics with widget state summaries and a lightweight recovery fallback.
+
+### Fixed
+- Prevented corrupt widget state and album artwork processing failures from blocking circular widget rendering.
+- Added safe fallbacks for invalid artwork and palette extraction, while preserving the circular visualizer and playback controls.
+
 ## [4.0] - 2026-12-28
 
 ### Changed

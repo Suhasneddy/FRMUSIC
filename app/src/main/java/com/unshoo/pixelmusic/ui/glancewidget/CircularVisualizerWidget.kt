@@ -1,6 +1,9 @@
 package com.unshoo.pixelmusic.ui.glancewidget
 
 import android.content.Context
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -11,6 +14,8 @@ import android.graphics.Matrix
 import android.graphics.Shader
 import android.graphics.RectF
 import android.util.LruCache
+import android.util.Log
+import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -53,6 +58,7 @@ import com.unshoo.pixelmusic.R
 import com.unshoo.pixelmusic.data.model.PlayerInfo
 import com.unshoo.pixelmusic.data.visualizer.MusicVisualizerEngine
 import com.unshoo.pixelmusic.data.visualizer.VisualizerProfile
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -61,12 +67,60 @@ class CircularVisualizerWidget : GlanceAppWidget() {
     override val stateDefinition = PlayerInfoStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        CircularVisualizerDiagnostics.update(id, "awaiting_composition", null)
         provideContent {
             val playerInfo = currentState<PlayerInfo>()
             val size = LocalSize.current
             GlanceTheme {
-                CircularVisualizerContent(playerInfo, size, context)
+                CircularVisualizerContent(playerInfo, size, context, id)
             }
+        }
+    }
+
+    override suspend fun onDelete(context: Context, glanceId: GlanceId) {
+        CircularVisualizerDiagnostics.remove(glanceId)
+        super.onDelete(context, glanceId)
+    }
+
+    override fun onCompositionError(
+        context: Context,
+        glanceId: GlanceId,
+        appWidgetId: Int,
+        throwable: Throwable
+    ) {
+        val diagnostics = CircularVisualizerDiagnostics.describe(glanceId)
+        Log.e(
+            WIDGET_ERROR_TAG,
+            "Composition failed: type=${throwable.javaClass.name}, " +
+                "message=${throwable.message}, widgetId=$appWidgetId, glanceId=$glanceId, " +
+                "diagnostics=${diagnostics ?: "unavailable"}",
+            throwable
+        )
+
+        try {
+            val fallback = RemoteViews(
+                context.packageName,
+                R.layout.widget_circular_visualizer_error
+            )
+            val openAppIntent = Intent(context, MainActivity::class.java)
+            val openAppPendingIntent = PendingIntent.getActivity(
+                context,
+                appWidgetId,
+                openAppIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            fallback.setOnClickPendingIntent(
+                R.id.widget_error_root,
+                openAppPendingIntent
+            )
+            AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, fallback)
+        } catch (fallbackException: Exception) {
+            Log.e(
+                WIDGET_ERROR_TAG,
+                "Fallback rendering failed for widgetId=$appWidgetId, glanceId=$glanceId",
+                fallbackException
+            )
+            super.onCompositionError(context, glanceId, appWidgetId, throwable)
         }
     }
 }
@@ -75,11 +129,13 @@ class CircularVisualizerWidget : GlanceAppWidget() {
 private fun CircularVisualizerContent(
     playerInfo: PlayerInfo,
     size: androidx.compose.ui.unit.DpSize,
-    context: Context
+    context: Context,
+    glanceId: GlanceId
 ) {
     val hasTrack = playerInfo.songTitle.isNotBlank()
     val circleSize = minOf(size.width.value, size.height.value).dp
     val artworkSize = circleSize * 0.53f
+    CircularVisualizerDiagnostics.update(glanceId, "extracting_artwork_palette", playerInfo)
     val accentColor = remember(
         playerInfo.albumArtUri,
         playerInfo.albumArtBitmapData?.size,
@@ -106,6 +162,11 @@ private fun CircularVisualizerContent(
         playerInfo.animationElapsedMs,
         playerInfo.artworkRotationDegrees
     ) {
+        CircularVisualizerDiagnostics.update(
+            glanceId,
+            "generating_radial_and_artwork_bitmap",
+            playerInfo
+        )
         createCircularVisualizerBitmap(
             profile = MusicVisualizerEngine.createProfile(
                 trackIdentifier = playerInfo.trackIdentity,
@@ -121,6 +182,7 @@ private fun CircularVisualizerContent(
             artworkRotationDegrees = playerInfo.artworkRotationDegrees
         )
     }
+    CircularVisualizerDiagnostics.update(glanceId, "building_glance_layout", playerInfo)
     val tapAction = if (hasTrack) {
         actionRunCallback<PlayerControlActionCallback>(
             actionParametersOf(PlayerActions.key to PlayerActions.EXPAND_TOGGLE)
@@ -305,7 +367,7 @@ private fun createCircularVisualizerBitmap(
 
     val artwork = artworkBytes?.let { bytes ->
         val cacheKey = AlbumArtBitmapCache.getKey(bytes)
-        AlbumArtBitmapCache.getBitmap(cacheKey) ?: runCatching {
+        AlbumArtBitmapCache.getBitmap(cacheKey) ?: try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sampleSize = 1
@@ -320,13 +382,17 @@ private fun createCircularVisualizerBitmap(
             )
             decoded?.let { AlbumArtBitmapCache.putBitmap(cacheKey, it) }
             decoded
-        }.getOrNull()
+        } catch (exception: Exception) {
+            Log.w(WIDGET_ERROR_TAG, "Album artwork decode failed; drawing placeholder artwork", exception)
+            null
+        }
     }
     val artRadius = 85f
     if (artwork != null) {
         val artSize = artRadius * 2f
         canvas.save()
-        canvas.rotate(artworkRotationDegrees, center, center)
+        val rotation = artworkRotationDegrees.takeIf(Float::isFinite) ?: 0f
+        canvas.rotate(rotation, center, center)
         val shader = BitmapShader(artwork, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         val scale = maxOf(artSize / artwork.width, artSize / artwork.height)
         val matrix = Matrix().apply {
@@ -360,8 +426,35 @@ private fun createCircularVisualizerBitmap(
 
 private const val VISUALIZER_BITMAP_SIZE = 320
 private val DEFAULT_ACCENT_COLOR = 0xFF8AB4F8.toInt()
+internal const val WIDGET_ERROR_TAG = "FRMUSICWidgetError"
 
 private val visualizerAccentCache = object : LruCache<String, Int>(128) {}
+
+private data class CircularWidgetDiagnosticsSnapshot(
+    val stage: String,
+    val state: String
+)
+
+private object CircularVisualizerDiagnostics {
+    private val snapshots = ConcurrentHashMap<String, CircularWidgetDiagnosticsSnapshot>()
+
+    fun update(glanceId: GlanceId, stage: String, playerInfo: PlayerInfo?) {
+        val state = playerInfo?.let {
+            "hasTrack=${it.songTitle.isNotBlank()}, titleLength=${it.songTitle.length}, " +
+                "hasArtist=${it.artistName.isNotBlank()}, isPlaying=${it.isPlaying}, " +
+                "isExpanded=${it.isExpanded}, artworkBytes=${it.albumArtBitmapData?.size ?: 0}, " +
+                "hasArtworkUri=${!it.albumArtUri.isNullOrBlank()}"
+        } ?: "not_loaded"
+        snapshots[glanceId.toString()] = CircularWidgetDiagnosticsSnapshot(stage, state)
+    }
+
+    fun describe(glanceId: GlanceId): String? =
+        snapshots[glanceId.toString()]?.let { "stage=${it.stage}, state=${it.state}" }
+
+    fun remove(glanceId: GlanceId) {
+        snapshots.remove(glanceId.toString())
+    }
+}
 
 private fun cleanWidgetTitle(title: String): String {
     val prefixes = listOf(
@@ -386,29 +479,40 @@ private fun resolveVisualizerAccentColor(
     visualizerAccentCache.get(cacheKey)?.let { return it }
     if (bitmapData == null) return fallbackColor
 
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bitmapData, 0, bitmapData.size, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return fallbackColor
-
-    var sampleSize = 1
-    while (bounds.outWidth / sampleSize > 64 || bounds.outHeight / sampleSize > 64) {
-        sampleSize *= 2
-    }
-    val bitmap = BitmapFactory.decodeByteArray(
-        bitmapData,
-        0,
-        bitmapData.size,
-        BitmapFactory.Options().apply { inSampleSize = sampleSize }
-    ) ?: return fallbackColor
     val extractedColor = try {
-        Palette.from(bitmap)
-            .maximumColorCount(8)
-            .generate()
-            .dominantSwatch
-            ?.rgb
-            ?: fallbackColor
-    } finally {
-        bitmap.recycle()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bitmapData, 0, bitmapData.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            fallbackColor
+        } else {
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > 64 || bounds.outHeight / sampleSize > 64) {
+                sampleSize *= 2
+            }
+            val bitmap = BitmapFactory.decodeByteArray(
+                bitmapData,
+                0,
+                bitmapData.size,
+                BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            )
+            if (bitmap == null) {
+                fallbackColor
+            } else {
+                try {
+                    Palette.from(bitmap)
+                        .maximumColorCount(8)
+                        .generate()
+                        .dominantSwatch
+                        ?.rgb
+                        ?: fallbackColor
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+    } catch (exception: Exception) {
+        Log.w(WIDGET_ERROR_TAG, "Artwork palette extraction failed; using fallback color", exception)
+        fallbackColor
     }
     visualizerAccentCache.put(cacheKey, extractedColor)
     return extractedColor
