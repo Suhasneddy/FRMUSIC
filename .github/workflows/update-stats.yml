@@ -35,7 +35,8 @@ jobs:
       - name: Install tools
         run: |
           pip install uharfbuzz fonttools
-          npm install --no-save @resvg/resvg-js
+          npm ci
+        working-directory: ${{ github.workspace }}
 
       - name: Read counts and redraw the banner pills
         env:
@@ -45,7 +46,6 @@ jobs:
 
       - name: Render PNG + WebP banners
         run: |
-          npm install --no-save sharp
           node tools/stats/render.mjs assets/banner-thin.svg assets/banner-thin.png
           node tools/stats/render.mjs assets/banner-thin-rounded.svg assets/banner-thin-rounded.png
           node -e "
@@ -57,6 +57,7 @@ jobs:
             }
           })();
           "
+        working-directory: ${{ github.workspace }}
 
       - name: Commit changes
         run: |

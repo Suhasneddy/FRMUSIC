@@ -25,6 +25,7 @@ keystore.properties
 /.idea/planningMode.xml
 
 /build
+/node_modules/
 /captures
 .externalNativeBuild
 .cxx
