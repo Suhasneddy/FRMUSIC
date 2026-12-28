@@ -456,13 +456,14 @@ private object CircularVisualizerDiagnostics {
     }
 }
 
-private fun cleanWidgetTitle(title: String): String {
-    val prefixes = listOf(
-        Regex("""(?i)^\s*(?:youtube|ytmusic|downloaded from|download from)\s*[:\-]\s*"""),
-        Regex("""(?i)^\s*(?:[[(]?(?:official (?:music )?video|official audio|lyrics|hd)[\])]?)[\s\-:]*""")
-    )
+private val WIDGET_TITLE_PREFIXES = listOf(
+    Regex("""(?i)^\s*(?:youtube|ytmusic|downloaded from|download from)\s*[:-]\s*"""),
+    Regex("""(?i)^\s*(?:\[|\()?(?:official (?:music )?video|official audio|lyrics|hd)(?:\]|\))?[\s:-]*""")
+)
+
+internal fun cleanWidgetTitle(title: String): String {
     var cleaned = title.trim()
-    prefixes.forEach { cleaned = cleaned.replace(it, "") }
+    WIDGET_TITLE_PREFIXES.forEach { cleaned = cleaned.replace(it, "") }
     return cleaned.trim().ifBlank { title.trim() }
 }
 

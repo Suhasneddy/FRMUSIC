@@ -1,10 +1,20 @@
 package com.unshoo.pixelmusic.ui.glancewidget
 
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class CircularWidgetVisualizerTest {
+
+    @Test
+    fun `title cleanup accepts source labels and bracketed metadata prefixes`() {
+        assertEquals("Song title", cleanWidgetTitle("YouTube: Song title"))
+        assertEquals("Song title", cleanWidgetTitle("[Official Audio] - Song title"))
+        assertEquals("Song title", cleanWidgetTitle("(Official Music Video) Song title"))
+        assertEquals("Song title", cleanWidgetTitle("Song title"))
+        assertEquals("", cleanWidgetTitle(""))
+    }
 
     @Test
     fun `waveform is deterministic for track and changes when track changes`() {
