@@ -55,6 +55,24 @@ fun VinylVisualizerArtwork(
     val profile = remember(song.id, song.title, song.artist, song.album) {
         MusicVisualizerEngine.createProfile(song.id, song.artist, song.title, song.album)
     }
+    var transitionFromProfile by remember { mutableStateOf(profile) }
+    var drawingProfile by remember { mutableStateOf(profile) }
+    var profileTransitionProgress by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(profile) {
+        if (profile == drawingProfile) return@LaunchedEffect
+        transitionFromProfile = drawingProfile
+        drawingProfile = profile
+        profileTransitionProgress = 0f
+        var transitionStartNanos = 0L
+        while (profileTransitionProgress < 1f) {
+            withFrameNanos { frameNanos ->
+                if (transitionStartNanos == 0L) transitionStartNanos = frameNanos
+                profileTransitionProgress = (
+                    (frameNanos - transitionStartNanos) / 1_200_000_000f
+                    ).coerceIn(0f, 1f)
+            }
+        }
+    }
     val animatedAccent by animateColorAsState(
         targetValue = Color(accentColor),
         animationSpec = tween(durationMillis = 700),
@@ -123,11 +141,15 @@ fun VinylVisualizerArtwork(
     }
 
     val baseColor = animatedAccent
-    val secondaryColor = if (settings.automaticColorChangesEnabled) {
-        Color(MusicVisualizerEngine.evolveSecondaryColor(baseColor.toArgb(), elapsedSeconds))
-    } else {
-        Color(MusicVisualizerEngine.palette(baseColor.toArgb()).secondary)
+    val palette = remember(baseColor, drawingProfile.seed) {
+        MusicVisualizerEngine.palette(baseColor.toArgb(), drawingProfile.seed)
     }
+    val secondaryColor = if (settings.automaticColorChangesEnabled) {
+        Color(MusicVisualizerEngine.evolveSecondaryColor(palette.secondary, elapsedSeconds))
+    } else {
+        Color(palette.secondary)
+    }
+    val highlightColor = Color(palette.highlight)
     val artworkTargetSize = remember(albumArtQuality) {
         if (albumArtQuality.maxSize == 0) SafeOriginalAlbumArtSize
         else Size(albumArtQuality.maxSize, albumArtQuality.maxSize)
@@ -136,16 +158,41 @@ fun VinylVisualizerArtwork(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val radius = min(size.width, size.height) / 2f
             if (settings.radialRaysEnabled) {
-                repeat(profile.mainRayCount) { index ->
-                    val ray = MusicVisualizerEngine.ray(
-                        profile = profile,
+                repeat(drawingProfile.mainRayCount) { index ->
+                    val targetRay = MusicVisualizerEngine.ray(
+                        profile = drawingProfile,
                         index = index,
-                        count = profile.mainRayCount,
+                        count = drawingProfile.mainRayCount,
                         elapsedSeconds = elapsedSeconds,
                         intensity = settings.movementIntensity,
                         audioBands = audioBands,
                         isPlaying = isPlaying && !settings.batterySavingMode
                     )
+                    val ray = if (
+                        profileTransitionProgress < 1f &&
+                        transitionFromProfile != drawingProfile
+                    ) {
+                        val oldIndex = (
+                            index.toFloat() * transitionFromProfile.mainRayCount /
+                                drawingProfile.mainRayCount
+                            ).toInt().coerceIn(0, transitionFromProfile.mainRayCount - 1)
+                        val oldRay = MusicVisualizerEngine.ray(
+                            profile = transitionFromProfile,
+                            index = oldIndex,
+                            count = transitionFromProfile.mainRayCount,
+                            elapsedSeconds = elapsedSeconds,
+                            intensity = settings.movementIntensity,
+                            audioBands = audioBands,
+                            isPlaying = isPlaying && !settings.batterySavingMode
+                        )
+                        MusicVisualizerEngine.interpolateRay(
+                            oldRay,
+                            targetRay,
+                            profileTransitionProgress
+                        )
+                    } else {
+                        targetRay
+                    }
                     val directionX = cos(ray.angleRadians).toFloat()
                     val directionY = sin(ray.angleRadians).toFloat()
                     val startRadius = radius * 0.405f
@@ -180,10 +227,19 @@ fun VinylVisualizerArtwork(
                     }
                     drawPath(
                         path = path,
-                        color = (if (index % 4 < 2) baseColor else secondaryColor)
+                        color = (if (MusicVisualizerEngine.isAccentRay(drawingProfile, index)) {
+                            highlightColor
+                        } else if (index % 2 == 0) {
+                            baseColor
+                        } else {
+                            secondaryColor
+                        })
                             .copy(alpha = 0.6f + ray.energy * 0.4f),
                         style = Stroke(
-                                width = (radius * (0.004f + ray.energy * 0.005f)).coerceAtLeast(1f),
+                            width = (
+                                radius * (0.004f + ray.energy * 0.005f) *
+                                    ray.strokeWidthMultiplier
+                                ).coerceAtLeast(1f),
                             cap = StrokeCap.Round
                         )
                     )

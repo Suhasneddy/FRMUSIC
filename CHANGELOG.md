@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.3] - 2026-12-31
+
+### Added
+- Added deterministic per-track radial visualizer designs with artwork-derived accents and smooth track-change morphing in the player and circular home-screen widget.
+- Added music-responsive clockwise wave motion and 20-second vinyl rotation to the circular widget.
+
 ## [4.2] - 2026-12-29
 
 ### Added

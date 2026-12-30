@@ -49,6 +49,7 @@ import com.unshoo.pixelmusic.data.preferences.EqualizerPreferencesRepository
 import com.unshoo.pixelmusic.data.preferences.ThemePreferencesRepository
 import com.unshoo.pixelmusic.data.preferences.UserPreferencesRepository
 import com.unshoo.pixelmusic.data.repository.MusicRepository
+import com.unshoo.pixelmusic.data.service.player.AudioSpectrumAnalyzer
 import com.unshoo.pixelmusic.data.service.player.DualPlayerEngine
 import com.unshoo.pixelmusic.data.service.player.TransitionController
 import com.unshoo.pixelmusic.data.service.player.selectCanonicalCloudPlaybackUri
@@ -233,6 +234,7 @@ class MusicService : MediaSessionService() {
         private const val PLAYBACK_SNAPSHOT_DEBOUNCE_MS = 1500L
         private const val FORCED_WIDGET_STATE_DEBOUNCE_MS = 250L
         private const val MEDIA_SESSION_BUTTON_DEBOUNCE_MS = 250L
+        private const val CIRCULAR_VISUALIZER_TRANSITION_MS = 1_200L
         private const val DEFERRED_SERVICE_STARTUP_WORK_DELAY_MS = 1_000L
         private const val PAUSED_RESTORE_PREPARE_QUEUE_LIMIT = 50
         private val pendingMediaButtonForegroundStarts = AtomicInteger(0)
@@ -1565,6 +1567,7 @@ class MusicService : MediaSessionService() {
     private val widgetStateDebounceMs = 300L
     private var widgetAnimationJob: Job? = null
     private var widgetAnimationElapsedMs = 0L
+    private var widgetTransitionElapsedMs = 0L
     private var widgetArtworkRotationDegrees = 0f
     private var widgetArtworkRotationVelocity = 0f
     private var widgetAnimationTrackIdentity: String? = null
@@ -1606,8 +1609,27 @@ class MusicService : MediaSessionService() {
     }
 
     private suspend fun processWidgetUpdateInternal() {
-        val playerInfo = buildPlayerInfo()
         val oldInfo = lastWidgetPlayerInfo
+        val builtPlayerInfo = buildPlayerInfo()
+        val playerInfo = when {
+            oldInfo?.trackIdentity != builtPlayerInfo.trackIdentity &&
+                !oldInfo?.trackIdentity.isNullOrBlank() -> {
+                widgetTransitionElapsedMs = 0L
+                builtPlayerInfo.copy(
+                    visualizerTransitionFromTrackIdentity = oldInfo.trackIdentity,
+                    visualizerTransitionProgress = 0f
+                )
+            }
+            oldInfo?.visualizerTransitionFromTrackIdentity != null &&
+                widgetTransitionElapsedMs < CIRCULAR_VISUALIZER_TRANSITION_MS -> {
+                builtPlayerInfo.copy(
+                    visualizerTransitionFromTrackIdentity =
+                        oldInfo.visualizerTransitionFromTrackIdentity,
+                    visualizerTransitionProgress = oldInfo.visualizerTransitionProgress
+                )
+            }
+            else -> builtPlayerInfo
+        }
 
         val shouldUpdateWidgets = oldInfo == null || shouldUpdateWidget(oldInfo, playerInfo)
         if (shouldUpdateWidgets) {
@@ -1764,6 +1786,7 @@ class MusicService : MediaSessionService() {
             albumArtUri = artUriString,
             albumArtBitmapData = artBytes,
             currentPositionMs = currentPosition,
+            visualizerAudioBands = AudioSpectrumAnalyzer.snapshot.value.levelsOrNull()?.toList(),
             totalDurationMs = totalDuration,
             isFavorite = isFavorite,
             queue = queueItems,
@@ -2010,15 +2033,18 @@ class MusicService : MediaSessionService() {
 
     private fun ensureCircularWidgetAnimationLoop(isPlaying: Boolean) {
         val trackIdentity = lastWidgetPlayerInfo?.trackIdentity
+        val hasPendingTransition =
+            lastWidgetPlayerInfo?.visualizerTransitionFromTrackIdentity != null
         if (trackIdentity != widgetAnimationTrackIdentity) {
             widgetAnimationTrackIdentity = trackIdentity
             widgetAnimationElapsedMs = 0L
+            widgetTransitionElapsedMs = 0L
         }
 
         if (isPlaying) {
             if (widgetAnimationJob?.isActive == true) return
         } else if (widgetAnimationJob?.isActive == true &&
-            widgetArtworkRotationVelocity > 0.1f
+            (widgetArtworkRotationVelocity > 0.1f || hasPendingTransition)
         ) {
             return
         } else if (widgetAnimationJob?.isActive == true) {
@@ -2048,14 +2074,45 @@ class MusicService : MediaSessionService() {
                 widgetAnimationElapsedMs += 100L
 
                 val baseState = lastWidgetPlayerInfo ?: break
+                val transitionFromTrack = baseState.visualizerTransitionFromTrackIdentity
+                if (
+                    transitionFromTrack != null &&
+                    widgetTransitionElapsedMs < CIRCULAR_VISUALIZER_TRANSITION_MS
+                ) {
+                    widgetTransitionElapsedMs = (widgetTransitionElapsedMs + 100L)
+                        .coerceAtMost(CIRCULAR_VISUALIZER_TRANSITION_MS)
+                }
+                val transitionProgress = if (transitionFromTrack != null) {
+                    (widgetTransitionElapsedMs.toFloat() /
+                        CIRCULAR_VISUALIZER_TRANSITION_MS).coerceIn(0f, 1f)
+                } else {
+                    1f
+                }
                 val frameState = baseState.copy(
                     isPlaying = playerIsPlaying,
                     animationElapsedMs = widgetAnimationElapsedMs,
-                    artworkRotationDegrees = widgetArtworkRotationDegrees
+                    artworkRotationDegrees = widgetArtworkRotationDegrees,
+                    visualizerAudioBands = AudioSpectrumAnalyzer.snapshot.value
+                        .levelsOrNull()
+                        ?.toList(),
+                    visualizerTransitionFromTrackIdentity =
+                        transitionFromTrack.takeIf { transitionProgress < 1f },
+                    visualizerTransitionProgress = transitionProgress
                 )
                 updateCircularGlanceWidget(frameState)
 
-                if (!playerIsPlaying && widgetArtworkRotationVelocity < 0.1f) {
+                if (transitionProgress >= 1f && transitionFromTrack != null) {
+                    lastWidgetPlayerInfo = baseState.copy(
+                        visualizerTransitionFromTrackIdentity = null,
+                        visualizerTransitionProgress = 1f
+                    )
+                }
+
+                if (
+                    !playerIsPlaying &&
+                    widgetArtworkRotationVelocity < 0.1f &&
+                    transitionProgress >= 1f
+                ) {
                     widgetArtworkRotationVelocity = 0f
                     break
                 }

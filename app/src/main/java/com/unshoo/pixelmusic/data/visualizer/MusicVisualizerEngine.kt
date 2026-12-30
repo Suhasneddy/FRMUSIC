@@ -12,7 +12,9 @@ data class VisualizerProfile(
     val speedMultiplier: Float,
     val patternFamily: VisualizerPatternFamily = VisualizerPatternFamily.ORGANIC_FLOW,
     val mainRayCount: Int = 32,
-    val secondaryRayCount: Int = 18
+    val secondaryRayCount: Int = 18,
+    val accentRayOffset: Int = 0,
+    val accentRayInterval: Int = 6
 )
 
 enum class VisualizerPatternFamily {
@@ -27,12 +29,14 @@ data class VisualizerRay(
     val angleRadians: Double,
     val extension: Float,
     val curvature: Float,
-    val energy: Float
+    val energy: Float,
+    val strokeWidthMultiplier: Float = 1f
 )
 
 data class VisualizerPalette(
     val primary: Int,
-    val secondary: Int
+    val secondary: Int,
+    val highlight: Int
 )
 
 data class VinylRotationState(
@@ -61,19 +65,41 @@ object MusicVisualizerEngine {
             stableUnit(seed, 0, 6).times(VisualizerPatternFamily.entries.size).toInt()
                 .coerceIn(0, VisualizerPatternFamily.entries.size - 1)
         ]
-        val baseCount = when (family) {
-            VisualizerPatternFamily.MINIMAL_AMBIENT -> 16
-            VisualizerPatternFamily.RHYTHM_PULSE -> 22
-            VisualizerPatternFamily.ECLIPSE -> 20
-            else -> 20
-        }
         return VisualizerProfile(
             seed = seed,
             amplitude = 0.72f + stableUnit(seed, 0, 1) * 0.5f,
             speedMultiplier = 0.78f + stableUnit(seed, 0, 2) * 0.48f,
             patternFamily = family,
-            mainRayCount = (baseCount + stableUnit(seed, 0, 7).times(5).toInt()).coerceIn(16, 24),
-            secondaryRayCount = 0
+            mainRayCount = 18 + stableUnit(seed, 0, 7).times(7).toInt(),
+            secondaryRayCount = 0,
+            accentRayInterval = 5 + stableUnit(seed, 0, 16).times(3).toInt(),
+            accentRayOffset = stableUnit(seed, 0, 17)
+                .times(5 + stableUnit(seed, 0, 16).times(3).toInt())
+                .toInt()
+        )
+    }
+
+    fun isAccentRay(profile: VisualizerProfile, index: Int): Boolean {
+        val interval = profile.accentRayInterval.coerceAtLeast(1)
+        return (Math.floorMod(index, profile.mainRayCount.coerceAtLeast(1)) +
+            profile.accentRayOffset) % interval == 0
+    }
+
+    fun interpolateRay(from: VisualizerRay, to: VisualizerRay, progress: Float): VisualizerRay {
+        val amount = progress.coerceIn(0f, 1f).toDouble()
+        val fullTurn = 2.0 * PI
+        val angleDelta = ((to.angleRadians - from.angleRadians + PI) % fullTurn + fullTurn) %
+            fullTurn - PI
+        return VisualizerRay(
+            angleRadians = from.angleRadians + angleDelta * amount,
+            extension = lerp(from.extension, to.extension, amount.toFloat()),
+            curvature = lerp(from.curvature, to.curvature, amount.toFloat()),
+            energy = lerp(from.energy, to.energy, amount.toFloat()),
+            strokeWidthMultiplier = lerp(
+                from.strokeWidthMultiplier,
+                to.strokeWidthMultiplier,
+                amount.toFloat()
+            )
         )
     }
 
@@ -93,21 +119,38 @@ object MusicVisualizerEngine {
             stableUnit(profile.seed, normalizedIndex, 9) - 0.5f
         ) * (TWO_PI / count) * 0.72f
         val angle = equalAngle + spacingJitter
-        val phase = stableUnit(profile.seed, normalizedIndex, 3) * TWO_PI
-        val frequency = (0.18f + stableUnit(profile.seed, normalizedIndex, 4) * 0.42f) *
-            profile.speedMultiplier
         val time = elapsedSeconds.coerceAtLeast(0f)
-        val primaryWave = sin(time * frequency * TWO_PI + phase)
-        val detailWave = sin(time * (frequency * 1.63f + 0.07f) * TWO_PI + phase * 1.71f)
-        val band = audioBands
+        val waveCount = if (stableUnit(profile.seed, 0, 14) > 0.5f) 2f else 1f
+        val trackPhase = stableUnit(profile.seed, 0, 13) * TWO_PI
+        val rayPhaseJitter = (stableUnit(profile.seed, normalizedIndex, 3) - 0.5f) * 0.2f
+        val travelAngle = angle -
+            time * (TWO_PI / 8f) * profile.speedMultiplier
+        val primaryWave = sin(travelAngle * waveCount + trackPhase + rayPhaseJitter)
+        val detailWave = sin(
+            travelAngle * (waveCount * 1.7f) +
+                trackPhase * 1.71f +
+                rayPhaseJitter
+        )
+        val bandIndex = audioBands
             ?.takeIf { it.isNotEmpty() }
-            ?.get(normalizedIndex % audioBands.size)
+            ?.let { normalizedIndex * it.size / count }
+        val audioBand = audioBands
+            ?.getOrNull(bandIndex ?: -1)
+            ?.takeIf(Float::isFinite)
             ?.coerceIn(0f, 1f)
-            ?: 0.32f
+        val band = audioBand ?: 0.32f
+        val audioBandMotion = audioBand?.let {
+            val bandWeight = when (bandIndex) {
+                0 -> 1.35f
+                1 -> 1f
+                else -> 0.72f
+            }
+            kotlin.math.sqrt(it) * bandWeight
+        } ?: 0f
         val motionScale = intensity.coerceIn(0f, 1f) *
             profile.amplitude *
             if (isPlaying) 1f else 0.12f
-        val energy = (0.45f + band * 0.55f + primaryWave * motionScale * 0.12f)
+        val energy = (0.35f + band * 0.65f + kotlin.math.abs(primaryWave) * motionScale * 0.12f)
             .coerceIn(0.2f, 1f)
         val familyScale = when (profile.patternFamily) {
             VisualizerPatternFamily.CLASSIC_VINYL -> 0.88f
@@ -142,13 +185,16 @@ object MusicVisualizerEngine {
             extension = (0.045f +
                 lengthVariation * 0.055f * familyScale +
                 rhythmicAccent +
-                primaryWave * 0.018f * motionScale * (0.55f + band) +
-                detailWave * 0.008f * motionScale).coerceAtLeast(0.035f),
+                primaryWave * 0.032f * motionScale +
+                detailWave * 0.009f * motionScale +
+                audioBandMotion * 0.026f * motionScale).coerceIn(0.025f, 0.14f),
             curvature = if (shouldCurve) (
                 (primaryWave * 0.025f + detailWave * 0.012f) *
                     motionScale * curveDirection * familyScale * 0.42f
             ) else 0f,
-            energy = energy
+            energy = energy,
+            strokeWidthMultiplier = 0.78f +
+                stableUnit(profile.seed, normalizedIndex, 15) * 0.54f
         )
     }
 
@@ -177,7 +223,7 @@ object MusicVisualizerEngine {
         )
     }
 
-    fun palette(primaryColor: Int): VisualizerPalette {
+    fun palette(primaryColor: Int, seed: Int = 0): VisualizerPalette {
         val hsv = FloatArray(3)
         Color.colorToHSV(primaryColor, hsv)
         val secondaryHsv = hsv.copyOf().apply {
@@ -187,7 +233,13 @@ object MusicVisualizerEngine {
         }
         return VisualizerPalette(
             primary = primaryColor,
-            secondary = Color.HSVToColor(Color.alpha(primaryColor), secondaryHsv)
+            secondary = Color.HSVToColor(Color.alpha(primaryColor), secondaryHsv),
+            highlight = when ((stableUnit(seed, 0, 18) * 4f).toInt()) {
+                0 -> 0xFFFFD27D.toInt()
+                1 -> 0xFFE9E2CF.toInt()
+                2 -> 0xFF80D8BC.toInt()
+                else -> 0xFFA8B99A.toInt()
+            }
         )
     }
 
@@ -204,6 +256,9 @@ object MusicVisualizerEngine {
         value = (value xor (value ushr 16)) * 0x7FEB352D
         value = (value xor (value ushr 15)) * 0x846CA68B.toInt()
         value = value xor (value ushr 16)
-        return (value ushr 1).toFloat() / Int.MAX_VALUE.toFloat()
+        return ((value ushr 8) and 0x00FFFFFF).toFloat() / 16_777_216f
     }
+
+    private fun lerp(start: Float, end: Float, amount: Float): Float =
+        start + (end - start) * amount
 }

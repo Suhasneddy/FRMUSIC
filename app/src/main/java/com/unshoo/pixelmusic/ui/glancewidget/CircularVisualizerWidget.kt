@@ -160,7 +160,10 @@ private fun CircularVisualizerContent(
         playerInfo.albumArtUri,
         playerInfo.albumArtBitmapData?.contentHashCode(),
         playerInfo.animationElapsedMs,
-        playerInfo.artworkRotationDegrees
+        playerInfo.artworkRotationDegrees,
+        playerInfo.visualizerAudioBands,
+        playerInfo.visualizerTransitionFromTrackIdentity,
+        playerInfo.visualizerTransitionProgress
     ) {
         CircularVisualizerDiagnostics.update(
             glanceId,
@@ -179,7 +182,16 @@ private fun CircularVisualizerContent(
             accentColor = accentColor,
             elapsedSeconds = playerInfo.animationElapsedMs / 1000f,
             artworkBytes = playerInfo.albumArtBitmapData,
-            artworkRotationDegrees = playerInfo.artworkRotationDegrees
+            artworkRotationDegrees = playerInfo.artworkRotationDegrees,
+            audioBands = playerInfo.visualizerAudioBands?.toFloatArray(),
+            previousProfile = playerInfo.visualizerTransitionFromTrackIdentity?.let {
+                MusicVisualizerEngine.createProfile(
+                    trackIdentifier = it,
+                    artist = "",
+                    title = ""
+                )
+            },
+            transitionProgress = playerInfo.visualizerTransitionProgress
         )
     }
     CircularVisualizerDiagnostics.update(glanceId, "building_glance_layout", playerInfo)
@@ -206,7 +218,7 @@ private fun CircularVisualizerContent(
                 contentScale = ContentScale.Fit
             )
 
-            if (hasTrack && playerInfo.isExpanded) {
+            if (hasTrack && playerInfo.isExpanded && circleSize >= 160.dp) {
                 Box(
                     modifier = GlanceModifier
                         .size(artworkSize)
@@ -247,9 +259,9 @@ private fun CircularVisualizerContent(
                 }
             }
 
-            if (hasTrack && playerInfo.isExpanded) {
-                val controlSize = if (circleSize >= 160.dp) 36.dp else 30.dp
-                val iconSize = if (circleSize >= 160.dp) 19.dp else 16.dp
+            if (hasTrack && circleSize >= 160.dp) {
+                val controlSize = 48.dp
+                val iconSize = 24.dp
                 Box(
                     modifier = GlanceModifier.fillMaxSize(),
                     contentAlignment = Alignment.BottomCenter
@@ -284,6 +296,20 @@ private fun CircularVisualizerContent(
                         )
                     }
                 }
+            } else if (hasTrack) {
+                Box(
+                    modifier = GlanceModifier.fillMaxSize(),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    PlayPauseButton(
+                        modifier = GlanceModifier.padding(bottom = 5.dp).size(48.dp),
+                        isPlaying = playerInfo.isPlaying,
+                        backgroundColor = colors.playPauseBackground,
+                        iconColor = colors.playPauseIcon,
+                        cornerRadius = 24.dp,
+                        iconSize = 24.dp
+                    )
+                }
             }
         }
     }
@@ -296,7 +322,10 @@ private fun createCircularVisualizerBitmap(
     accentColor: Int,
     elapsedSeconds: Float,
     artworkBytes: ByteArray?,
-    artworkRotationDegrees: Float
+    artworkRotationDegrees: Float,
+    audioBands: FloatArray?,
+    previousProfile: VisualizerProfile?,
+    transitionProgress: Float
 ): Bitmap {
     val bitmap = Bitmap.createBitmap(
         VISUALIZER_BITMAP_SIZE,
@@ -312,13 +341,18 @@ private fun createCircularVisualizerBitmap(
     canvas.drawCircle(center, center, 158f, backgroundPaint)
 
     if (hasTrack) {
-        val palette = MusicVisualizerEngine.palette(accentColor)
+        val palette = MusicVisualizerEngine.palette(accentColor, profile.seed)
+        val secondaryAccent = MusicVisualizerEngine.evolveSecondaryColor(
+            palette.secondary,
+            elapsedSeconds
+        )
         val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 6f
             strokeCap = Paint.Cap.ROUND
             alpha = if (isPlaying) 255 else 150
         }
+        val path = Path()
         canvas.drawCircle(center, center, 153f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 1.5f
@@ -326,43 +360,62 @@ private fun createCircularVisualizerBitmap(
             alpha = if (hasTrack) 90 else 35
         })
 
+        val morphProgress = if (previousProfile == null) 1f else transitionProgress.coerceIn(0f, 1f)
         for (index in 0 until profile.mainRayCount) {
-            val ray = MusicVisualizerEngine.ray(
+            val targetRay = MusicVisualizerEngine.ray(
                 profile = profile,
                 index = index,
                 count = profile.mainRayCount,
                 elapsedSeconds = elapsedSeconds,
                 intensity = 0.8f,
+                audioBands = audioBands,
                 isPlaying = isPlaying
             )
-            barPaint.color = if (index % 4 < 2) palette.primary else palette.secondary
-            barPaint.strokeWidth = 2.2f + ray.energy * 2.6f
+            val ray = previousProfile?.let { oldProfile ->
+                val oldIndex = (
+                    index.toFloat() * oldProfile.mainRayCount / profile.mainRayCount
+                    ).toInt().coerceIn(0, oldProfile.mainRayCount - 1)
+                val oldRay = MusicVisualizerEngine.ray(
+                    profile = oldProfile,
+                    index = oldIndex,
+                    count = oldProfile.mainRayCount,
+                    elapsedSeconds = elapsedSeconds,
+                    intensity = 0.8f,
+                    audioBands = audioBands,
+                    isPlaying = isPlaying
+                )
+                MusicVisualizerEngine.interpolateRay(oldRay, targetRay, morphProgress)
+            } ?: targetRay
+            barPaint.color = when {
+                MusicVisualizerEngine.isAccentRay(profile, index) -> palette.highlight
+                index % 2 == 0 -> palette.primary
+                else -> secondaryAccent
+            }
+            barPaint.alpha = if (isPlaying) 255 else 150
+            barPaint.strokeWidth = (2.2f + ray.energy * 2.6f) * ray.strokeWidthMultiplier
             val innerRadius = 108f
             val directionX = cos(ray.angleRadians).toFloat()
             val directionY = sin(ray.angleRadians).toFloat()
             val outerRadius = innerRadius + 18f + ray.extension * 250f
-            val controlRadius = (innerRadius + outerRadius) / 2f
             val normalX = -directionY
             val normalY = directionX
             val controlOffset = ray.curvature * 380f
-            val path = Path().apply {
-                moveTo(center + directionX * innerRadius, center + directionY * innerRadius)
-                cubicTo(
-                    center + directionX * (innerRadius + (outerRadius - innerRadius) * 0.28f) +
-                        normalX * controlOffset * 0.35f,
-                    center + directionY * (innerRadius + (outerRadius - innerRadius) * 0.28f) +
-                        normalY * controlOffset * 0.35f,
-                    center + directionX * (innerRadius + (outerRadius - innerRadius) * 0.72f) +
-                        normalX * controlOffset,
-                    center + directionY * (innerRadius + (outerRadius - innerRadius) * 0.72f) +
-                        normalY * controlOffset,
-                    center + directionX * outerRadius,
-                    center + directionY * outerRadius
-                )
-            }
+            path.reset()
+            path.moveTo(center + directionX * innerRadius, center + directionY * innerRadius)
+            path.cubicTo(
+                center + directionX * (innerRadius + (outerRadius - innerRadius) * 0.28f) +
+                    normalX * controlOffset * 0.35f,
+                center + directionY * (innerRadius + (outerRadius - innerRadius) * 0.28f) +
+                    normalY * controlOffset * 0.35f,
+                center + directionX * (innerRadius + (outerRadius - innerRadius) * 0.72f) +
+                    normalX * controlOffset,
+                center + directionY * (innerRadius + (outerRadius - innerRadius) * 0.72f) +
+                    normalY * controlOffset,
+                center + directionX * outerRadius,
+                center + directionY * outerRadius
+            )
             canvas.drawPath(path, barPaint)
         }
-
     }
 
     val artwork = artworkBytes?.let { bytes ->
