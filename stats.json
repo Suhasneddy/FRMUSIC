@@ -1,10 +1,10 @@
 {
-  "downloads": 44700,
+  "downloads": 45100,
   "community": 1500,
-  "downloads_label": "44.7k+",
+  "downloads_label": "45.1k+",
   "community_label": "1.5k+",
-  "updated": "2026-12-29",
-  "stars_label": "577",
+  "updated": "2026-12-30",
+  "stars_label": "579",
   "version_label": "v2.0",
   "version_code": 1188,
   "assets": [
@@ -12,28 +12,28 @@
       "arch": "universal",
       "name": "app-universal-release.apk",
       "size": 93047122,
-      "downloads": 1989,
+      "downloads": 2081,
       "url": "https://github.com/ianshulyadav/PixelMusic/releases/download/v2.0/app-universal-release.apk"
     },
     {
       "arch": "arm64",
       "name": "app-arm64-v8a-release.apk",
       "size": 50464125,
-      "downloads": 6780,
+      "downloads": 6985,
       "url": "https://github.com/ianshulyadav/PixelMusic/releases/download/v2.0/app-arm64-v8a-release.apk"
     },
     {
       "arch": "armv7",
       "name": "app-armeabi-v7a-release.apk",
       "size": 48587331,
-      "downloads": 255,
+      "downloads": 271,
       "url": "https://github.com/ianshulyadav/PixelMusic/releases/download/v2.0/app-armeabi-v7a-release.apk"
     },
     {
       "arch": "x86",
       "name": "app-x86_64-release.apk",
       "size": 50591192,
-      "downloads": 71,
+      "downloads": 74,
       "url": "https://github.com/ianshulyadav/PixelMusic/releases/download/v2.0/app-x86_64-release.apk"
     }
   ],
