@@ -1,4 +1,4 @@
-﻿package com.unshoo.pixelmusic.data.service
+package com.unshoo.pixelmusic.data.service
 
 import android.app.BackgroundServiceStartNotAllowedException
 import android.app.ForegroundServiceStartNotAllowedException
@@ -1599,6 +1599,7 @@ class MusicService : MediaSessionService() {
         if (old.isFavorite != new.isFavorite) return true
         if (old.queue != new.queue) return true
         if (old.themeColors != new.themeColors) return true
+        if (old.visualizerSongGenre != new.visualizerSongGenre) return true
         if (old.isShuffleEnabled != new.isShuffleEnabled) return true
         if (old.repeatMode != new.repeatMode) return true
         if (old.totalDurationMs != new.totalDurationMs) return true
@@ -1617,6 +1618,7 @@ class MusicService : MediaSessionService() {
                 widgetTransitionElapsedMs = 0L
                 builtPlayerInfo.copy(
                     visualizerTransitionFromTrackIdentity = oldInfo.trackIdentity,
+                    visualizerTransitionFromGenre = oldInfo.visualizerSongGenre,
                     visualizerTransitionProgress = 0f
                 )
             }
@@ -1625,6 +1627,7 @@ class MusicService : MediaSessionService() {
                 builtPlayerInfo.copy(
                     visualizerTransitionFromTrackIdentity =
                         oldInfo.visualizerTransitionFromTrackIdentity,
+                    visualizerTransitionFromGenre = oldInfo.visualizerTransitionFromGenre,
                     visualizerTransitionProgress = oldInfo.visualizerTransitionProgress
                 )
             }
@@ -1675,6 +1678,7 @@ class MusicService : MediaSessionService() {
             embeddedArt = artworkData,
             artUris = artworkCandidates,
         )
+        val visualizerGenre = resolveVisualizerGenre(currentItem, mediaId)
 
         val (playerTheme, paletteStyle, colorAccuracyLevel) = withContext(Dispatchers.IO) {
             Triple(
@@ -1787,6 +1791,7 @@ class MusicService : MediaSessionService() {
             albumArtBitmapData = artBytes,
             currentPositionMs = currentPosition,
             visualizerAudioBands = AudioSpectrumAnalyzer.snapshot.value.levelsOrNull()?.toList(),
+            visualizerSongGenre = visualizerGenre,
             totalDurationMs = totalDuration,
             isFavorite = isFavorite,
             queue = queueItems,
@@ -1806,6 +1811,33 @@ class MusicService : MediaSessionService() {
     private var cachedWidgetArtBytes: ByteArray? = null
     private var cachedWidgetArtLoadFailureKey: String? = null
     private var cachedWidgetArtLoadFailureAtMs: Long = 0L
+    private var cachedVisualizerGenreSongId: String? = null
+    private var cachedVisualizerGenre: String? = null
+
+    /**
+     * Genre feeds the widget's song-type choreography. Prefer the value already attached to
+     * the MediaItem by [MediaItemBuilder]; only fall back to a cached database lookup when a
+     * queue item arrived without the extra (for example from an external session handoff).
+     */
+    private suspend fun resolveVisualizerGenre(mediaItem: MediaItem?, mediaId: String?): String? {
+        val embedded = mediaItem?.mediaMetadata?.extras
+            ?.getString(MediaItemBuilder.EXTERNAL_EXTRA_GENRE)
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)
+        if (embedded != null) return embedded
+
+        val songId = mediaId?.takeIf { it.isNotBlank() && it.toLongOrNull() != null }
+            ?: return null
+        if (songId == cachedVisualizerGenreSongId) return cachedVisualizerGenre
+        val genre = withContext(Dispatchers.IO) {
+            runCatching { musicRepository.getSong(songId).first()?.genre }.getOrNull()
+        }
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)
+        cachedVisualizerGenreSongId = songId
+        cachedVisualizerGenre = genre
+        return genre
+    }
 
     private suspend fun getAlbumArtForWidget(
         mediaId: String?,
@@ -2075,6 +2107,7 @@ class MusicService : MediaSessionService() {
 
                 val baseState = lastWidgetPlayerInfo ?: break
                 val transitionFromTrack = baseState.visualizerTransitionFromTrackIdentity
+                val transitionFromGenre = baseState.visualizerTransitionFromGenre
                 if (
                     transitionFromTrack != null &&
                     widgetTransitionElapsedMs < CIRCULAR_VISUALIZER_TRANSITION_MS
@@ -2097,6 +2130,8 @@ class MusicService : MediaSessionService() {
                         ?.toList(),
                     visualizerTransitionFromTrackIdentity =
                         transitionFromTrack.takeIf { transitionProgress < 1f },
+                    visualizerTransitionFromGenre =
+                        transitionFromGenre.takeIf { transitionProgress < 1f },
                     visualizerTransitionProgress = transitionProgress
                 )
                 updateCircularGlanceWidget(frameState)
@@ -2104,6 +2139,7 @@ class MusicService : MediaSessionService() {
                 if (transitionProgress >= 1f && transitionFromTrack != null) {
                     lastWidgetPlayerInfo = baseState.copy(
                         visualizerTransitionFromTrackIdentity = null,
+                        visualizerTransitionFromGenre = null,
                         visualizerTransitionProgress = 1f
                     )
                 }

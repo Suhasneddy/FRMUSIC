@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.4] - 2027-01-01
+
+### Changed
+- Restyled the circular home-screen widget and Now Playing artwork as a deep-navy neon disc with a cream-to-mint capsule ring, larger artwork, soft bloom and drifting echo dots.
+- Song genre now selects one of six motion and color choreographies (Serene, Pulse, Storm, Bounce, Groove or Cinematic), while each track keeps a deterministic seeded arrangement. Untagged tracks use a still song-specific Neon Signature style.
+- Live bass, mid and treble bands now visibly boost their assigned capsule groups, and the widget still freezes cleanly on pause and morphs smoothly between tracks.
+
+### Fixed
+- Genre metadata is now carried into the circular widget's playback state, including across track-change morphs, so widget choreography can follow the song type.
+- The full-player ring is now drawn outside the artwork instead of underneath it, making the visualizer visible in Now Playing.
+
 ## [4.3] - 2026-12-31
 
 ### Added

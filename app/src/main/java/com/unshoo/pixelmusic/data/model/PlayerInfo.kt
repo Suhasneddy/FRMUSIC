@@ -1,4 +1,4 @@
-﻿package com.unshoo.pixelmusic.data.model
+package com.unshoo.pixelmusic.data.model
 
 import kotlinx.serialization.Serializable
 
@@ -65,7 +65,9 @@ data class PlayerInfo(
     val animationElapsedMs: Long = 0L,
     val artworkRotationDegrees: Float = 0f,
     val visualizerAudioBands: List<Float>? = null,
+    val visualizerSongGenre: String? = null,
     val visualizerTransitionFromTrackIdentity: String? = null,
+    val visualizerTransitionFromGenre: String? = null,
     val visualizerTransitionProgress: Float = 1f,
     val totalDurationMs: Long = 0L,
     val isFavorite: Boolean = false,
@@ -96,7 +98,9 @@ data class PlayerInfo(
         if (animationElapsedMs != other.animationElapsedMs) return false
         if (artworkRotationDegrees != other.artworkRotationDegrees) return false
         if (visualizerAudioBands != other.visualizerAudioBands) return false
+        if (visualizerSongGenre != other.visualizerSongGenre) return false
         if (visualizerTransitionFromTrackIdentity != other.visualizerTransitionFromTrackIdentity) return false
+        if (visualizerTransitionFromGenre != other.visualizerTransitionFromGenre) return false
         if (visualizerTransitionProgress != other.visualizerTransitionProgress) return false
         if (totalDurationMs != other.totalDurationMs) return false
         if (isFavorite != other.isFavorite) return false
@@ -122,7 +126,9 @@ data class PlayerInfo(
         result = 31 * result + animationElapsedMs.hashCode()
         result = 31 * result + artworkRotationDegrees.hashCode()
         result = 31 * result + (visualizerAudioBands?.hashCode() ?: 0)
+        result = 31 * result + (visualizerSongGenre?.hashCode() ?: 0)
         result = 31 * result + (visualizerTransitionFromTrackIdentity?.hashCode() ?: 0)
+        result = 31 * result + (visualizerTransitionFromGenre?.hashCode() ?: 0)
         result = 31 * result + visualizerTransitionProgress.hashCode()
         result = 31 * result + totalDurationMs.hashCode()
         result = 31 * result + isFavorite.hashCode()

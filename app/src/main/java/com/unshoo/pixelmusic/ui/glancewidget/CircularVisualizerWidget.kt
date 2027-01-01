@@ -4,15 +4,7 @@ import android.content.Context
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.BitmapShader
-import android.graphics.Matrix
-import android.graphics.Shader
-import android.graphics.RectF
 import android.util.LruCache
 import android.util.Log
 import android.widget.RemoteViews
@@ -59,8 +51,6 @@ import com.unshoo.pixelmusic.data.model.PlayerInfo
 import com.unshoo.pixelmusic.data.visualizer.MusicVisualizerEngine
 import com.unshoo.pixelmusic.data.visualizer.VisualizerProfile
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.cos
-import kotlin.math.sin
 
 class CircularVisualizerWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
@@ -134,7 +124,7 @@ private fun CircularVisualizerContent(
 ) {
     val hasTrack = playerInfo.songTitle.isNotBlank()
     val circleSize = minOf(size.width.value, size.height.value).dp
-    val artworkSize = circleSize * 0.53f
+    val artworkSize = circleSize * MusicVisualizerEngine.ART_RADIUS_FRACTION
     CircularVisualizerDiagnostics.update(glanceId, "extracting_artwork_palette", playerInfo)
     val accentColor = remember(
         playerInfo.albumArtUri,
@@ -162,20 +152,23 @@ private fun CircularVisualizerContent(
         playerInfo.animationElapsedMs,
         playerInfo.artworkRotationDegrees,
         playerInfo.visualizerAudioBands,
+        playerInfo.visualizerSongGenre,
         playerInfo.visualizerTransitionFromTrackIdentity,
+        playerInfo.visualizerTransitionFromGenre,
         playerInfo.visualizerTransitionProgress
     ) {
         CircularVisualizerDiagnostics.update(
             glanceId,
-            "generating_radial_and_artwork_bitmap",
+            "generating_neon_visualizer_bitmap",
             playerInfo
         )
-        createCircularVisualizerBitmap(
+        NeonRadialRenderer.render(
             profile = MusicVisualizerEngine.createProfile(
                 trackIdentifier = playerInfo.trackIdentity,
                 artist = playerInfo.artistName,
                 title = playerInfo.songTitle,
-                album = playerInfo.albumArtUri.orEmpty()
+                album = "",
+                genre = playerInfo.visualizerSongGenre
             ),
             isPlaying = playerInfo.isPlaying,
             hasTrack = hasTrack,
@@ -188,7 +181,8 @@ private fun CircularVisualizerContent(
                 MusicVisualizerEngine.createProfile(
                     trackIdentifier = it,
                     artist = "",
-                    title = ""
+                    title = "",
+                    genre = playerInfo.visualizerTransitionFromGenre
                 )
             },
             transitionProgress = playerInfo.visualizerTransitionProgress
@@ -315,169 +309,6 @@ private fun CircularVisualizerContent(
     }
 }
 
-private fun createCircularVisualizerBitmap(
-    profile: VisualizerProfile,
-    isPlaying: Boolean,
-    hasTrack: Boolean,
-    accentColor: Int,
-    elapsedSeconds: Float,
-    artworkBytes: ByteArray?,
-    artworkRotationDegrees: Float,
-    audioBands: FloatArray?,
-    previousProfile: VisualizerProfile?,
-    transitionProgress: Float
-): Bitmap {
-    val bitmap = Bitmap.createBitmap(
-        VISUALIZER_BITMAP_SIZE,
-        VISUALIZER_BITMAP_SIZE,
-        Bitmap.Config.ARGB_8888
-    )
-    val canvas = Canvas(bitmap)
-    val center = VISUALIZER_BITMAP_SIZE / 2f
-
-    val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF111A27.toInt()
-    }
-    canvas.drawCircle(center, center, 158f, backgroundPaint)
-
-    if (hasTrack) {
-        val palette = MusicVisualizerEngine.palette(accentColor, profile.seed)
-        val secondaryAccent = MusicVisualizerEngine.evolveSecondaryColor(
-            palette.secondary,
-            elapsedSeconds
-        )
-        val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 6f
-            strokeCap = Paint.Cap.ROUND
-            alpha = if (isPlaying) 255 else 150
-        }
-        val path = Path()
-        canvas.drawCircle(center, center, 153f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.5f
-            color = palette.secondary
-            alpha = if (hasTrack) 90 else 35
-        })
-
-        val morphProgress = if (previousProfile == null) 1f else transitionProgress.coerceIn(0f, 1f)
-        for (index in 0 until profile.mainRayCount) {
-            val targetRay = MusicVisualizerEngine.ray(
-                profile = profile,
-                index = index,
-                count = profile.mainRayCount,
-                elapsedSeconds = elapsedSeconds,
-                intensity = 0.8f,
-                audioBands = audioBands,
-                isPlaying = isPlaying
-            )
-            val ray = previousProfile?.let { oldProfile ->
-                val oldIndex = (
-                    index.toFloat() * oldProfile.mainRayCount / profile.mainRayCount
-                    ).toInt().coerceIn(0, oldProfile.mainRayCount - 1)
-                val oldRay = MusicVisualizerEngine.ray(
-                    profile = oldProfile,
-                    index = oldIndex,
-                    count = oldProfile.mainRayCount,
-                    elapsedSeconds = elapsedSeconds,
-                    intensity = 0.8f,
-                    audioBands = audioBands,
-                    isPlaying = isPlaying
-                )
-                MusicVisualizerEngine.interpolateRay(oldRay, targetRay, morphProgress)
-            } ?: targetRay
-            barPaint.color = when {
-                MusicVisualizerEngine.isAccentRay(profile, index) -> palette.highlight
-                index % 2 == 0 -> palette.primary
-                else -> secondaryAccent
-            }
-            barPaint.alpha = if (isPlaying) 255 else 150
-            barPaint.strokeWidth = (2.2f + ray.energy * 2.6f) * ray.strokeWidthMultiplier
-            val innerRadius = 108f
-            val directionX = cos(ray.angleRadians).toFloat()
-            val directionY = sin(ray.angleRadians).toFloat()
-            val outerRadius = innerRadius + 18f + ray.extension * 250f
-            val normalX = -directionY
-            val normalY = directionX
-            val controlOffset = ray.curvature * 380f
-            path.reset()
-            path.moveTo(center + directionX * innerRadius, center + directionY * innerRadius)
-            path.cubicTo(
-                center + directionX * (innerRadius + (outerRadius - innerRadius) * 0.28f) +
-                    normalX * controlOffset * 0.35f,
-                center + directionY * (innerRadius + (outerRadius - innerRadius) * 0.28f) +
-                    normalY * controlOffset * 0.35f,
-                center + directionX * (innerRadius + (outerRadius - innerRadius) * 0.72f) +
-                    normalX * controlOffset,
-                center + directionY * (innerRadius + (outerRadius - innerRadius) * 0.72f) +
-                    normalY * controlOffset,
-                center + directionX * outerRadius,
-                center + directionY * outerRadius
-            )
-            canvas.drawPath(path, barPaint)
-        }
-    }
-
-    val artwork = artworkBytes?.let { bytes ->
-        val cacheKey = AlbumArtBitmapCache.getKey(bytes)
-        AlbumArtBitmapCache.getBitmap(cacheKey) ?: try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            var sampleSize = 1
-            while (bounds.outWidth / sampleSize > 512 || bounds.outHeight / sampleSize > 512) {
-                sampleSize *= 2
-            }
-            val decoded = BitmapFactory.decodeByteArray(
-                bytes,
-                0,
-                bytes.size,
-                BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            )
-            decoded?.let { AlbumArtBitmapCache.putBitmap(cacheKey, it) }
-            decoded
-        } catch (exception: Exception) {
-            Log.w(WIDGET_ERROR_TAG, "Album artwork decode failed; drawing placeholder artwork", exception)
-            null
-        }
-    }
-    val artRadius = 85f
-    if (artwork != null) {
-        val artSize = artRadius * 2f
-        canvas.save()
-        val rotation = artworkRotationDegrees.takeIf(Float::isFinite) ?: 0f
-        canvas.rotate(rotation, center, center)
-        val shader = BitmapShader(artwork, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        val scale = maxOf(artSize / artwork.width, artSize / artwork.height)
-        val matrix = Matrix().apply {
-            setScale(scale, scale)
-            postTranslate(
-                center - artwork.width * scale / 2f,
-                center - artwork.height * scale / 2f
-            )
-        }
-        shader.setLocalMatrix(matrix)
-        val artworkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader }
-        val artBounds = RectF(center - artRadius, center - artRadius, center + artRadius, center + artRadius)
-        canvas.drawOval(artBounds, artworkPaint)
-        canvas.restore()
-    } else {
-        val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF18181F.toInt()
-        }
-        canvas.drawCircle(center, center, artRadius, fallbackPaint)
-    }
-
-    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = accentColor
-        style = Paint.Style.STROKE
-        strokeWidth = 4f
-        alpha = if (hasTrack) 220 else 90
-    }
-    canvas.drawCircle(center, center, 153f, ringPaint)
-    return bitmap
-}
-
-private const val VISUALIZER_BITMAP_SIZE = 320
 private val DEFAULT_ACCENT_COLOR = 0xFF8AB4F8.toInt()
 internal const val WIDGET_ERROR_TAG = "FRMUSICWidgetError"
 
