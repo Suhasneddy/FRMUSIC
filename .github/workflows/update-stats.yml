@@ -23,6 +23,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Release events check out a tag by default, which leaves git detached.
+          # Stats commits must land back on main from every trigger type.
+          ref: main
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -61,8 +66,15 @@ jobs:
 
       - name: Commit changes
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add stats.json tools/stats/apk-version.json assets/banner-thin.svg assets/banner-thin.png \
                   assets/banner-thin-rounded.svg assets/banner-thin-rounded.png assets/banner-thin-rounded.webp
-          git diff --cached --quiet || (git commit -m "chore: update download and community stats" && git push)
+          if git diff --cached --quiet; then
+            echo "Stats are already up to date."
+            exit 0
+          fi
+          git commit -m "chore: update download and community stats"
+          git pull --rebase origin main
+          git push origin HEAD:main
