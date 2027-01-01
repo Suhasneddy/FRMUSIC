@@ -9,6 +9,6 @@
         android:layout_height="match_parent"
         android:contentDescription="@string/circular_visualizer_widget_desc"
         android:scaleType="fitCenter"
-        android:src="@drawable/widget_preview_circular_visualizer" />
+        android:src="@drawable/widget_preview_signature_vinyl" />
 
 </FrameLayout>

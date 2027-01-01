@@ -1,52 +1,30 @@
 package com.unshoo.pixelmusic.data.visualizer
 
 import com.google.common.truth.Truth.assertThat
+import com.unshoo.pixelmusic.data.model.VisualizerCustomization
 import org.junit.Test
 
 class MusicVisualizerEngineTest {
 
     @Test
-    fun profileAndCapsuleShape_areDeterministicForEachTrack() {
-        val firstProfile = MusicVisualizerEngine.createProfile(
-            trackIdentifier = "track-1",
-            artist = "Artist",
-            title = "Song",
-            album = "Album",
-            genre = "Electronic"
-        )
-        val sameTrackProfile = MusicVisualizerEngine.createProfile(
-            trackIdentifier = "track-1",
-            artist = "Artist",
-            title = "Song",
-            album = "Album",
-            genre = "Electronic"
-        )
-        val otherTrackProfile = MusicVisualizerEngine.createProfile(
-            trackIdentifier = "track-2",
-            artist = "Artist",
-            title = "Song",
-            album = "Album",
-            genre = "Electronic"
-        )
+    fun profileAndBars_areDeterministicForEachTrack() {
+        val firstProfile = profile("track-1", genre = "Electronic")
+        val sameTrackProfile = profile("track-1", genre = "Electronic")
+        val otherTrackProfile = profile("track-2", genre = "Electronic")
 
         assertThat(firstProfile).isEqualTo(sameTrackProfile)
         assertThat(firstProfile).isNotEqualTo(otherTrackProfile)
         assertThat(firstProfile.songType).isEqualTo(VisualizerSongType.PULSE)
-        val rays = (0 until firstProfile.mainRayCount).map { index ->
-            MusicVisualizerEngine.ray(
-                profile = firstProfile,
-                index = index,
-                count = firstProfile.mainRayCount,
-                elapsedSeconds = 3.2f,
-                intensity = 0.8f,
-                audioBands = floatArrayOf(0.2f, 0.6f, 0.9f)
-            )
-        }
+
+        val rays = rays(firstProfile, elapsedSeconds = 3.2f, audio = floatArrayOf(0.2f, 0.6f, 0.9f))
         assertThat(rays.map { it.angleRadians }.toSet()).hasSize(firstProfile.mainRayCount)
-        assertThat(rays.map { it.lengthFraction }.toSet().size).isGreaterThan(1)
+        assertThat(rays.map { it.lengthFraction }.toSet().size).isGreaterThan(8)
         assertThat(rays.all { it.energy in 0f..1f }).isTrue()
         assertThat(rays.all { it.startFraction.isFinite() && it.lengthFraction.isFinite() }).isTrue()
-        assertThat(firstProfile.mainRayCount).isIn(26..38)
+        assertThat(rays.all { it.tiltRadians == 0f }).isTrue()
+        assertThat(rays.all { it.sparkLengthFraction == 0f }).isTrue()
+        assertThat(firstProfile.mainRayCount).isIn(56..64)
+        assertThat(rays.size).isIn(48..72)
     }
 
     @Test
@@ -69,8 +47,7 @@ class MusicVisualizerEngineTest {
         )
 
         cases.forEach { (genre, expected) ->
-            assertThat(MusicVisualizerEngine.classifySongType(genre))
-                .isEqualTo(expected)
+            assertThat(MusicVisualizerEngine.classifySongType(genre)).isEqualTo(expected)
         }
     }
 
@@ -101,23 +78,11 @@ class MusicVisualizerEngineTest {
     @Test
     fun everySongTypeHasADistinctChoreography() {
         val signatures = VisualizerSongType.entries.map { type ->
-            val profile = MusicVisualizerEngine.createProfile(
-                trackIdentifier = "shared-track-id",
-                artist = "Artist",
-                title = "Song",
-                genre = genreFor(type)
-            )
+            val songProfile = profile("shared-track-id", genre = genreFor(type))
             val times = listOf(0.4f, 1.3f, 2.7f)
             type to times.map { time ->
-                (0 until 24).map { index ->
-                    val ray = MusicVisualizerEngine.ray(
-                        profile = profile,
-                        index = index,
-                        count = 24,
-                        elapsedSeconds = time,
-                        intensity = 0.85f
-                    )
-                    listOf(ray.angleRadians, ray.lengthFraction, ray.tiltRadians)
+                rays(songProfile, elapsedSeconds = time).map { ray ->
+                    listOf(ray.angleRadians, ray.lengthFraction, ray.widthMultiplier)
                 }
             }
         }
@@ -128,22 +93,15 @@ class MusicVisualizerEngineTest {
 
     @Test
     fun sameTypeTracksShareCharacterButHaveDifferentArrangements() {
-        val first = MusicVisualizerEngine.createProfile("edm-track-a", "Artist", "First", genre = "EDM")
-        val second = MusicVisualizerEngine.createProfile("edm-track-b", "Artist", "Second", genre = "EDM")
+        val first = profile("edm-track-a", genre = "EDM")
+        val second = profile("edm-track-b", genre = "EDM")
 
         assertThat(first.songType).isEqualTo(VisualizerSongType.PULSE)
         assertThat(second.songType).isEqualTo(VisualizerSongType.PULSE)
         assertThat(first).isNotEqualTo(second)
 
-        fun arrangement(profile: VisualizerProfile) = (0 until 24).map { index ->
-            MusicVisualizerEngine.ray(
-                profile = profile,
-                index = index,
-                count = 24,
-                elapsedSeconds = 1.8f,
-                intensity = 0.8f
-            ).let { listOf(it.angleRadians, it.lengthFraction, it.tiltRadians, it.widthMultiplier) }
-        }
+        fun arrangement(profile: VisualizerProfile) = rays(profile, elapsedSeconds = 1.8f)
+            .map { listOf(it.angleRadians, it.lengthFraction, it.widthMultiplier) }
 
         assertThat(arrangement(first)).isNotEqualTo(arrangement(second))
     }
@@ -151,152 +109,251 @@ class MusicVisualizerEngineTest {
     @Test
     fun choreographyMovesOverTimeForEverySongType() {
         VisualizerSongType.entries.forEach { type ->
-            val profile = MusicVisualizerEngine.createProfile(
-                trackIdentifier = "travelling-wave-${type.name}",
-                artist = "Artist",
-                title = "Song",
-                genre = genreFor(type)
-            )
-            val initial = (0 until 28).map { index ->
-                MusicVisualizerEngine.ray(
-                    profile = profile,
-                    index = index,
-                    count = 28,
-                    elapsedSeconds = 0f,
-                    intensity = 0.8f
-                ).lengthFraction
-            }
-            val later = (0 until 28).map { index ->
-                MusicVisualizerEngine.ray(
-                    profile = profile,
-                    index = index,
-                    count = 28,
-                    elapsedSeconds = 2.4f,
-                    intensity = 0.8f
-                ).lengthFraction
-            }
+            val songProfile = profile("travelling-wave-${type.name}", genre = genreFor(type))
+            val initial = rays(songProfile, elapsedSeconds = 0f).map { it.lengthFraction }
+            val later = rays(songProfile, elapsedSeconds = 2.4f).map { it.lengthFraction }
 
             assertThat(later).isNotEqualTo(initial)
-            assertThat(later.max() - later.min()).isGreaterThan(0.015f)
+            assertThat(later.max() - later.min()).isGreaterThan(0.025f)
         }
     }
 
     @Test
     fun audioBandsBoostTheirAssignedBarsOnlyWhilePlaying() {
-        val profile = MusicVisualizerEngine.createProfile(
-            trackIdentifier = "audio-band-track",
-            artist = "Artist",
-            title = "Song",
-            genre = "Electronic"
-        )
+        val songProfile = profile("audio-band-track", genre = "Electronic")
+        val count = songProfile.mainRayCount
         val silentBassRay = MusicVisualizerEngine.ray(
-            profile = profile,
+            profile = songProfile,
             index = 0,
-            count = profile.mainRayCount,
+            count = count,
             elapsedSeconds = 1f,
             intensity = 0.8f,
             audioBands = floatArrayOf(0f, 0f, 0f),
             isPlaying = true
         )
         val activeBassRay = MusicVisualizerEngine.ray(
-            profile = profile,
+            profile = songProfile,
             index = 0,
-            count = profile.mainRayCount,
+            count = count,
             elapsedSeconds = 1f,
             intensity = 0.8f,
             audioBands = floatArrayOf(1f, 0f, 0f),
             isPlaying = true
         )
         val pausedBassRay = MusicVisualizerEngine.ray(
-            profile = profile,
+            profile = songProfile,
             index = 0,
-            count = profile.mainRayCount,
+            count = count,
             elapsedSeconds = 1f,
             intensity = 0.8f,
             audioBands = floatArrayOf(1f, 0f, 0f),
             isPlaying = false
         )
+        val pausedSilentBassRay = MusicVisualizerEngine.ray(
+            profile = songProfile,
+            index = 0,
+            count = count,
+            elapsedSeconds = 1f,
+            intensity = 0.8f,
+            audioBands = floatArrayOf(0f, 0f, 0f),
+            isPlaying = false
+        )
+        val trebleIndex = count / 2
+        val silentTreble = MusicVisualizerEngine.ray(
+            profile = songProfile,
+            index = trebleIndex,
+            count = count,
+            elapsedSeconds = 1f,
+            intensity = 0.8f,
+            audioBands = floatArrayOf(0f, 0f, 0f),
+            isPlaying = true
+        )
+        val activeTreble = MusicVisualizerEngine.ray(
+            profile = songProfile,
+            index = trebleIndex,
+            count = count,
+            elapsedSeconds = 1f,
+            intensity = 0.8f,
+            audioBands = floatArrayOf(0f, 0f, 1f),
+            isPlaying = true
+        )
 
         assertThat(activeBassRay.lengthFraction).isGreaterThan(silentBassRay.lengthFraction)
         assertThat(activeBassRay.energy).isGreaterThan(silentBassRay.energy)
-        assertThat(pausedBassRay.lengthFraction).isEqualTo(silentBassRay.lengthFraction)
+        assertThat(pausedBassRay.lengthFraction).isEqualTo(pausedSilentBassRay.lengthFraction)
+        assertThat(pausedBassRay.lengthFraction).isLessThan(silentBassRay.lengthFraction)
+        assertThat(activeTreble.lengthFraction).isGreaterThan(silentTreble.lengthFraction)
+        assertThat(activeTreble.energy).isGreaterThan(silentTreble.energy)
     }
 
     @Test
-    fun capsulesAlwaysStayInsideTheRingEnvelope() {
+    fun barsCapsAndGlowAlwaysFitInsideTheSpectrumClipAndOuterRing() {
         VisualizerSongType.entries.forEach { type ->
-            val profile = MusicVisualizerEngine.createProfile(
-                trackIdentifier = "envelope-${type.name}",
-                artist = "Artist",
-                title = "Song",
-                genre = genreFor(type)
-            )
-            listOf(0f, 0.7f, 1.9f, 5.3f).forEach { time ->
-                (0 until profile.mainRayCount).forEach { index ->
-                    val ray = MusicVisualizerEngine.ray(
-                        profile = profile,
-                        index = index,
-                        count = profile.mainRayCount,
-                        elapsedSeconds = time,
-                        intensity = 1f,
-                        audioBands = floatArrayOf(1f, 1f, 1f),
-                        isPlaying = true
-                    )
-                    val mainEnd = ray.startFraction + ray.lengthFraction
-                    val sparkEnd = mainEnd + ray.sparkGapFraction + ray.sparkLengthFraction
-                    assertThat(ray.startFraction).isAtLeast(0.716f)
-                    assertThat(ray.lengthFraction).isAtLeast(MusicVisualizerEngine.BAR_MIN_LENGTH_FRACTION)
-                    assertThat(mainEnd).isAtMost(MusicVisualizerEngine.BAR_END_LIMIT_FRACTION + 0.0001f)
-                    assertThat(sparkEnd).isAtMost(MusicVisualizerEngine.SPARK_END_LIMIT_FRACTION + 0.0001f)
-                    assertThat(ray.widthMultiplier).isGreaterThan(0.5f)
-                }
-            }
+            val songProfile = profile("envelope-${type.name}", genre = genreFor(type))
+            assertEnvelope(songProfile, 0f, audio = floatArrayOf(1f, 1f, 1f))
+            assertEnvelope(songProfile, 0.7f, audio = floatArrayOf(1f, 1f, 1f))
+            assertEnvelope(songProfile, 5.3f, audio = floatArrayOf(1f, 1f, 1f))
+            assertEnvelope(songProfile, 31.7f, audio = null)
         }
+
+        val engine = MusicVisualizerEngine
+        assertThat(engine.SPECTRUM_START_FRACTION).isGreaterThan(engine.PLATTER_RADIUS_FRACTION)
+        assertThat(engine.VINYL_RADIUS_FRACTION).isLessThan(engine.PLATTER_RADIUS_FRACTION)
+        assertThat(engine.SPECTRUM_START_FRACTION)
+            .isGreaterThan(engine.PLATTER_RADIUS_FRACTION)
+        assertThat(engine.BAR_END_LIMIT_FRACTION + engine.BAR_WIDTH_FRACTION +
+            engine.BAR_GLOW_RADIUS_FRACTION).isLessThan(engine.SPECTRUM_CLIP_RADIUS_FRACTION)
+        assertThat(engine.SPECTRUM_CLIP_RADIUS_FRACTION)
+            .isLessThan(engine.RING_RADIUS_FRACTION - engine.RING_STROKE_FRACTION / 2f)
+        assertThat(engine.RING_RADIUS_FRACTION).isLessThan(engine.OUTER_BOUNDARY_RADIUS_FRACTION)
+        assertThat(engine.OUTER_BOUNDARY_RADIUS_FRACTION).isLessThan(engine.SAFE_RADIUS_FRACTION)
+        assertThat(engine.SAFE_RADIUS_FRACTION).isLessThan(1f)
+        assertThat(engine.createProfile("n", "a", "t").mainRayCount in 48..72).isTrue()
     }
 
     @Test
     fun accentPlacementAndPaletteAreStableForEachProfile() {
-        val profile = MusicVisualizerEngine.createProfile("accent-track", "Artist", "Song", genre = "Ambient")
-        val accentIndices = (0 until profile.mainRayCount).filter {
-            MusicVisualizerEngine.isAccentRay(profile, it)
+        val songProfile = profile("accent-track", genre = "Ambient")
+        val accentIndices = (0 until songProfile.mainRayCount).filter {
+            MusicVisualizerEngine.isAccentRay(songProfile, it)
         }
-        val palette = MusicVisualizerEngine.palette(profile, artworkColor = null)
+        val palette = MusicVisualizerEngine.palette(songProfile, artworkColor = null)
 
         assertThat(accentIndices).isNotEmpty()
-        assertThat(accentIndices.size).isLessThan(profile.mainRayCount)
-        assertThat(palette.warmAlpha()).isEqualTo(255)
-        assertThat(palette.coolAlpha()).isEqualTo(255)
-        assertThat(palette.warm).isNotEqualTo(palette.cool)
-        val warmAtAxis = MusicVisualizerEngine.colorForAngle(
+        assertThat(accentIndices.size).isLessThan(songProfile.mainRayCount)
+        assertThat(palette.primaryAlpha()).isEqualTo(255)
+        assertThat(palette.secondaryAlpha()).isEqualTo(255)
+        assertThat(palette.primary).isNotEqualTo(palette.secondary)
+        assertThat(palette.control).isNotEqualTo(palette.primary)
+        assertThat(palette.background).isNotEqualTo(palette.text)
+        val focus = MusicVisualizerEngine.colorForAngle(
             palette,
             Math.toRadians(palette.warmAngleDegrees.toDouble())
         )
-        val coolOpposite = MusicVisualizerEngine.colorForAngle(
+        val opposite = MusicVisualizerEngine.colorForAngle(
             palette,
             Math.toRadians(palette.warmAngleDegrees.toDouble() + 180.0)
         )
-        assertThat(warmAtAxis).isEqualTo(palette.warm)
-        assertThat(coolOpposite).isEqualTo(palette.cool)
+        assertThat(focus).isNotEqualTo(opposite)
+        assertThat(focus).isNotEqualTo(palette.primary)
+        assertThat(MusicVisualizerEngine.palette(songProfile, null)).isEqualTo(palette)
     }
 
     @Test
-    fun artworkAccentTintsTheSongPaletteWithoutChangingItsIdentity() {
-        val profile = MusicVisualizerEngine.createProfile("tint-track", "Artist", "Song", genre = "EDM")
-        val base = MusicVisualizerEngine.palette(profile, artworkColor = null)
-        val tinted = MusicVisualizerEngine.palette(profile, artworkColor = 0xFFFF5A5A.toInt())
+    fun artworkSwatchesDriveACoordinatedPaletteWithoutBreakingContrast() {
+        val songProfile = profile("tint-track", genre = "EDM")
+        val base = MusicVisualizerEngine.palette(songProfile, artworkColor = null)
+        val artwork = ArtworkColors(
+            primary = 0xFFE5524A.toInt(),
+            secondary = 0xFF3C7BFF.toInt(),
+            accent = 0xFFFFB34D.toInt(),
+            background = 0xFF2A1717.toInt()
+        )
+        val tinted = MusicVisualizerEngine.paletteFromArtwork(songProfile, artwork)
 
-        assertThat(tinted.accent).isNotEqualTo(base.accent)
-        assertThat(tinted.discCenter).isNotEqualTo(base.discCenter)
-        assertThat(tinted.warm).isNotEqualTo(base.warm)
+        assertThat(tinted.primary).isNotEqualTo(base.primary)
+        assertThat(tinted.secondary).isNotEqualTo(base.secondary)
+        assertThat(tinted.highlight).isNotEqualTo(base.highlight)
+        assertThat(tinted.background).isNotEqualTo(base.background)
         assertThat(tinted.warmAngleDegrees).isEqualTo(base.warmAngleDegrees)
-        listOf(tinted.warm, tinted.shell, tinted.cool, tinted.accent, tinted.discCenter)
-            .forEach { color -> assertThat((color ushr 24) and 0xFF).isEqualTo(255) }
+        listOf(
+            tinted.primary, tinted.secondary, tinted.highlight, tinted.ring,
+            tinted.control, tinted.background, tinted.backgroundDeep, tinted.text
+        ).forEach { color ->
+            assertThat((color ushr 24) and 0xFF).isEqualTo(255)
+        }
+        assertThat(luminance(tinted.text)).isGreaterThan(luminance(tinted.background) + 0.55f)
+        assertThat(luminance(tinted.background)).isLessThan(0.18f)
     }
 
     @Test
-    fun rotationAcceleratesOnPlaybackAndEasesToRestWhenPaused() {
+    fun greyOrInvalidArtworkSafelyFallsBackToTheSongPalette() {
+        val songProfile = profile("grey-art", genre = "Ambient")
+        val base = MusicVisualizerEngine.paletteFromArtwork(songProfile, artworkColors = null)
+        val grey = MusicVisualizerEngine.paletteFromArtwork(
+            songProfile,
+            ArtworkColors(primary = 0xFF777777.toInt(), accent = 0xFF8A8A8A.toInt()),
+            artworkInfluence = 0f
+        )
+        val transparent = MusicVisualizerEngine.paletteFromArtwork(
+            songProfile,
+            ArtworkColors(primary = 0x00000000, accent = 0x00000000)
+        )
+
+        assertThat(grey).isEqualTo(base)
+        assertThat(transparent).isEqualTo(base)
+    }
+
+    @Test
+    fun namedPresetPinsThePaletteAndCustomChannelsLayerOverSongColors() {
+        val songProfile = profile("preset-track", genre = "Electronic")
+        val gold = MusicVisualizerEngine.paletteFromArtwork(
+            songProfile,
+            ArtworkColors(primary = 0xFFEE4455.toInt()),
+            VisualizerCustomization(preset = VisualizerCustomization.PRESET_GOLD)
+        )
+        assertThat(gold).isEqualTo(
+            MusicVisualizerEngine.presetPalette(VisualizerCustomization.PRESET_GOLD, songProfile)
+        )
+
+        val custom = MusicVisualizerEngine.paletteFromArtwork(
+            songProfile,
+            artworkColors = null,
+            customization = VisualizerCustomization(
+                preset = VisualizerCustomization.PRESET_CUSTOM,
+                background = 0xFF102030.toInt(),
+                primary = 0xFF11AA99.toInt(),
+                ring = 0xFFFFCC88.toInt(),
+                text = 0xFFFAFAF2.toInt()
+            )
+        )
+        val base = MusicVisualizerEngine.paletteFromArtwork(songProfile, artworkColors = null)
+        assertThat(custom.background).isEqualTo(0xFF102030.toInt())
+        assertThat(custom.backgroundDeep).isNotEqualTo(0xFF102030.toInt())
+        assertThat(custom.primary).isEqualTo(0xFF11AA99.toInt())
+        assertThat(custom.secondary).isEqualTo(base.secondary)
+        assertThat(custom.ring).isEqualTo(0xFFFFCC88.toInt())
+        assertThat(custom.text).isEqualTo(0xFFFAFAF2.toInt())
+    }
+
+    @Test
+    fun lightCustomBackgroundAutomaticallyKeepsReadableText() {
+        val songProfile = profile("light-custom", genre = "Jazz")
+        val custom = MusicVisualizerEngine.paletteFromArtwork(
+            songProfile,
+            customization = VisualizerCustomization(
+                preset = VisualizerCustomization.PRESET_CUSTOM,
+                background = 0xFFF5EFE6.toInt()
+            )
+        )
+
+        assertThat(luminance(custom.text)).isLessThan(0.2f)
+        assertThat(luminance(custom.background)).isGreaterThan(0.8f)
+    }
+
+    @Test
+    fun travellingWaveMovesClockwiseWithoutResetting() {
+        val songProfile = profile("wave-track", genre = "EDM")
+        val start = MusicVisualizerEngine.travelAngleRadians(songProfile, 0f)
+        val early = MusicVisualizerEngine.travelAngleRadians(songProfile, 0.4f)
+        val later = MusicVisualizerEngine.travelAngleRadians(songProfile, 0.8f)
+        val wrapped = MusicVisualizerEngine.travelAngleRadians(songProfile, 20f)
+
+        fun forwardDelta(from: Float, to: Float) = ((to - from) % (2f * Math.PI.toFloat()) +
+            2f * Math.PI.toFloat()) % (2f * Math.PI.toFloat())
+
+        assertThat(forwardDelta(start, early)).isGreaterThan(0f)
+        assertThat(forwardDelta(early, later)).isGreaterThan(0f)
+        assertThat(forwardDelta(early, later)).isLessThan(Math.PI.toFloat())
+        assertThat(forwardDelta(later, wrapped)).isGreaterThan(0f)
+        assertThat(wrapped).isAtLeast(0f)
+        assertThat(wrapped).isLessThan(2f * Math.PI.toFloat())
+    }
+
+    @Test
+    fun rotationRunsClockwiseAtTwentySecondsAndEasesToRestWhilePreservingAngle() {
         var state = VinylRotationState(angleDegrees = 0f, angularVelocityDegreesPerSecond = 0f)
-        repeat(40) {
+        repeat(60) {
             state = MusicVisualizerEngine.advanceRotation(
                 state = state,
                 deltaSeconds = 0.05f,
@@ -304,20 +361,92 @@ class MusicVisualizerEngineTest {
                 isPlaying = true
             )
         }
-        val playingState = state
-        repeat(100) {
-            state = MusicVisualizerEngine.advanceRotation(
-                state = state,
-                deltaSeconds = 0.05f,
-                rotationPeriodSeconds = 20,
-                isPlaying = false
-            )
-        }
+        val steadyState = state
+        assertThat(steadyState.angularVelocityDegreesPerSecond).isWithin(0.1f).of(18f)
+        assertThat(steadyState.angleDegrees).isGreaterThan(0f)
 
-        assertThat(playingState.angleDegrees).isGreaterThan(0f)
-        assertThat(playingState.angularVelocityDegreesPerSecond).isGreaterThan(15f)
-        assertThat(state.angleDegrees).isGreaterThan(playingState.angleDegrees)
+        val beforePause = steadyState.angleDegrees
+        state = MusicVisualizerEngine.advanceRotation(state, 0.05f, 20, isPlaying = false)
+        val justPaused = state
+        assertThat(justPaused.angleDegrees).isGreaterThan(beforePause)
+        repeat(120) {
+            state = MusicVisualizerEngine.advanceRotation(state, 0.05f, 20, isPlaying = false)
+        }
         assertThat(state.angularVelocityDegreesPerSecond).isLessThan(0.1f)
+        assertThat(state.angleDegrees).isAtLeast(justPaused.angleDegrees)
+        assertThat(state.angleDegrees).isLessThan(justPaused.angleDegrees + 20f)
+    }
+
+    @Test
+    fun rotationPeriodControlsAreClampedToASafeRange() {
+        var quick = VinylRotationState(0f, 0f)
+        var slow = VinylRotationState(0f, 0f)
+        repeat(80) {
+            quick = MusicVisualizerEngine.advanceRotation(quick, 0.05f, 1, true)
+            slow = MusicVisualizerEngine.advanceRotation(slow, 0.05f, 120, true)
+        }
+        assertThat(quick.angularVelocityDegreesPerSecond).isWithin(0.2f).of(30f)
+        assertThat(slow.angularVelocityDegreesPerSecond).isWithin(0.2f).of(12f)
+    }
+
+    private fun assertEnvelope(
+        profile: VisualizerProfile,
+        time: Float,
+        audio: FloatArray?
+    ) {
+        (0 until profile.mainRayCount).forEach { index ->
+            val ray = MusicVisualizerEngine.ray(
+                profile = profile,
+                index = index,
+                count = profile.mainRayCount,
+                elapsedSeconds = time,
+                intensity = 1f,
+                audioBands = audio,
+                isPlaying = true
+            )
+            val width = MusicVisualizerEngine.BAR_WIDTH_FRACTION * ray.widthMultiplier
+            val centreEnd = ray.startFraction + ray.lengthFraction
+            val glowEnvelope = centreEnd + width / 2f + MusicVisualizerEngine.BAR_GLOW_RADIUS_FRACTION
+            assertThat(ray.startFraction)
+                .isAtLeast(MusicVisualizerEngine.SPECTRUM_START_FRACTION - MusicVisualizerEngine.BAR_START_JITTER)
+            assertThat(ray.startFraction).isGreaterThan(MusicVisualizerEngine.PLATTER_RADIUS_FRACTION)
+            assertThat(ray.lengthFraction)
+                .isAtLeast(MusicVisualizerEngine.BAR_MIN_LENGTH_FRACTION)
+            assertThat(ray.lengthFraction)
+                .isAtMost(MusicVisualizerEngine.BAR_MAX_LENGTH_FRACTION)
+            assertThat(centreEnd)
+                .isAtMost(MusicVisualizerEngine.BAR_END_LIMIT_FRACTION + 0.0001f)
+            assertThat(glowEnvelope)
+                .isLessThan(MusicVisualizerEngine.SPECTRUM_CLIP_RADIUS_FRACTION + 0.0001f)
+            assertThat(ray.widthMultiplier).isAtLeast(0.7f)
+            assertThat(ray.widthMultiplier).isAtMost(1.3f)
+            assertThat(ray.energy).isAtLeast(0f)
+            assertThat(ray.energy).isAtMost(1f)
+        }
+    }
+
+    private fun profile(identifier: String, genre: String?): VisualizerProfile =
+        MusicVisualizerEngine.createProfile(
+            trackIdentifier = identifier,
+            artist = "Artist",
+            title = "Song",
+            album = "Album",
+            genre = genre
+        )
+
+    private fun rays(
+        profile: VisualizerProfile,
+        elapsedSeconds: Float,
+        audio: FloatArray? = null
+    ): List<VisualizerRay> = (0 until profile.mainRayCount).map { index ->
+        MusicVisualizerEngine.ray(
+            profile = profile,
+            index = index,
+            count = profile.mainRayCount,
+            elapsedSeconds = elapsedSeconds,
+            intensity = 0.8f,
+            audioBands = audio
+        )
     }
 
     private fun genreFor(type: VisualizerSongType): String = when (type) {
@@ -330,6 +459,13 @@ class MusicVisualizerEngineTest {
         VisualizerSongType.SIGNATURE -> "Unclassified"
     }
 
-    private fun VisualizerPalette.warmAlpha(): Int = (warm ushr 24) and 0xFF
-    private fun VisualizerPalette.coolAlpha(): Int = (cool ushr 24) and 0xFF
+    private fun VisualizerPalette.primaryAlpha(): Int = (primary ushr 24) and 0xFF
+    private fun VisualizerPalette.secondaryAlpha(): Int = (secondary ushr 24) and 0xFF
+
+    private fun luminance(color: Int): Float {
+        val r = ((color ushr 16) and 0xFF) / 255f
+        val g = ((color ushr 8) and 0xFF) / 255f
+        val b = (color and 0xFF) / 255f
+        return 0.2126f * r + 0.7152f * g + 0.0722f * b
+    }
 }

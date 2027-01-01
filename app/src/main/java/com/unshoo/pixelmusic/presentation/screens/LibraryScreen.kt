@@ -1,4 +1,4 @@
-﻿@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.unshoo.pixelmusic.presentation.screens
 
@@ -2512,22 +2512,29 @@ private fun LibraryTabId.iconRes(): Int = when (this) {
 @Composable
 private fun LibraryTabId.displayTitle(): String = stringResource(titleRes)
 
-internal fun resolveFolderNavigationDirection(initialPath: String?, targetPath: String?): Int =
-    when {
-        initialPath == targetPath -> FOLDER_NAVIGATION_FORWARD
-        initialPath == null && targetPath != null -> FOLDER_NAVIGATION_FORWARD
-        initialPath != null && targetPath == null -> FOLDER_NAVIGATION_BACKWARD
-        initialPath != null && targetPath != null && isDescendantFolderPath(initialPath, targetPath) -> FOLDER_NAVIGATION_FORWARD
-        initialPath != null && targetPath != null && isDescendantFolderPath(targetPath, initialPath) -> FOLDER_NAVIGATION_BACKWARD
+internal fun resolveFolderNavigationDirection(initialPath: String?, targetPath: String?): Int {
+    val initial = initialPath?.let(::normalizeFolderPath)
+    val target = targetPath?.let(::normalizeFolderPath)
+    return when {
+        initial == target -> FOLDER_NAVIGATION_FORWARD
+        initial == null && target != null -> FOLDER_NAVIGATION_FORWARD
+        initial != null && target == null -> FOLDER_NAVIGATION_BACKWARD
+        initial != null && target != null && isDescendantFolderPath(initial, target) -> FOLDER_NAVIGATION_FORWARD
+        initial != null && target != null && isDescendantFolderPath(target, initial) -> FOLDER_NAVIGATION_BACKWARD
         else -> FOLDER_NAVIGATION_FORWARD
     }
+}
 
 private fun isDescendantFolderPath(ancestorPath: String, candidatePath: String): Boolean {
-    val normalizedAncestor = ancestorPath.trimEnd(File.separatorChar)
-    val normalizedCandidate = candidatePath.trimEnd(File.separatorChar)
+    val normalizedAncestor = normalizeFolderPath(ancestorPath)
+    val normalizedCandidate = normalizeFolderPath(candidatePath)
     if (normalizedAncestor == normalizedCandidate) return false
-    return normalizedCandidate.startsWith("$normalizedAncestor${File.separatorChar}")
+    return normalizedCandidate.startsWith("$normalizedAncestor/")
 }
+
+/** Accepts Android/Linux and Windows separators so navigation logic is platform-independent. */
+private fun normalizeFolderPath(path: String): String =
+    path.trim().replace('\\', '/').trimEnd('/')
 
 @OptIn(ExperimentalAnimationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable

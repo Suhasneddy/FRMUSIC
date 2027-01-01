@@ -1,24 +1,26 @@
 package com.unshoo.pixelmusic.ui.glancewidget
 
-import android.content.Context
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
-import android.util.LruCache
 import android.util.Log
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
@@ -36,6 +38,7 @@ import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
@@ -44,14 +47,23 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import androidx.palette.graphics.Palette
 import com.unshoo.pixelmusic.MainActivity
 import com.unshoo.pixelmusic.R
 import com.unshoo.pixelmusic.data.model.PlayerInfo
+import com.unshoo.pixelmusic.data.model.VisualizerCustomization
 import com.unshoo.pixelmusic.data.visualizer.MusicVisualizerEngine
+import com.unshoo.pixelmusic.data.visualizer.VisualizerPalette
 import com.unshoo.pixelmusic.data.visualizer.VisualizerProfile
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
+/**
+ * Home-screen Glance widget rendered as a square, circular vinyl turntable.
+ *
+ * Android's AppWidget host cannot guarantee 60 FPS custom drawing, so the existing playback
+ * service supplies frames at 10 Hz while music is playing. Only the bitmap's animated layers are
+ * redrawn; text and controls are native Glance elements layered over the record and remain upright.
+ */
 class CircularVisualizerWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override val stateDefinition = PlayerInfoStateDefinition
@@ -59,7 +71,9 @@ class CircularVisualizerWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         CircularVisualizerDiagnostics.update(id, "awaiting_composition", null)
         provideContent {
-            val playerInfo = currentState<PlayerInfo>()
+            val persisted = currentState<PlayerInfo>()
+            val liveFrame = CircularWidgetFrameStore.frameState(id).value
+            val playerInfo = liveFrame ?: persisted
             val size = LocalSize.current
             GlanceTheme {
                 CircularVisualizerContent(playerInfo, size, context, id)
@@ -68,6 +82,7 @@ class CircularVisualizerWidget : GlanceAppWidget() {
     }
 
     override suspend fun onDelete(context: Context, glanceId: GlanceId) {
+        CircularWidgetFrameStore.remove(glanceId)
         CircularVisualizerDiagnostics.remove(glanceId)
         super.onDelete(context, glanceId)
     }
@@ -122,80 +137,141 @@ private fun CircularVisualizerContent(
     context: Context,
     glanceId: GlanceId
 ) {
-    val hasTrack = playerInfo.songTitle.isNotBlank()
-    val circleSize = minOf(size.width.value, size.height.value).dp
-    val artworkSize = circleSize * MusicVisualizerEngine.ART_RADIUS_FRACTION
-    CircularVisualizerDiagnostics.update(glanceId, "extracting_artwork_palette", playerInfo)
-    val accentColor = remember(
-        playerInfo.albumArtUri,
-        playerInfo.albumArtBitmapData?.size,
-        playerInfo.themeColors?.darkPlayPauseBackground
-    ) {
-        resolveVisualizerAccentColor(
-            bitmapData = playerInfo.albumArtBitmapData,
-            artUri = playerInfo.albumArtUri,
-            fallbackColor = playerInfo.themeColors?.darkPlayPauseBackground
-                ?.takeIf { it != 0 }
-                ?: DEFAULT_ACCENT_COLOR
-        )
+    val hasTrack = playerInfo.songTitle.isNotBlank() ||
+        playerInfo.artistName.isNotBlank() ||
+        !playerInfo.albumArtUri.isNullOrBlank() ||
+        playerInfo.albumArtBitmapData != null
+    val circleSize = minOf(size.width.value, size.height.value).coerceAtLeast(96f).dp
+    val options = playerInfo.visualizerOptions
+    val customization = options.customization
+
+    CircularVisualizerDiagnostics.update(glanceId, "resolving_artwork_palette", playerInfo)
+    val artworkColors = remember(playerInfo.albumArtBitmapData, playerInfo.albumArtUri) {
+        resolveWidgetArtworkColors(playerInfo.albumArtBitmapData)
     }
-    val colors = playerInfo.getWidgetColors()
-    val visualizerBitmap = remember(
+    val previousArtworkColors = remember(playerInfo.visualizerTransitionFromArtworkData) {
+        resolveWidgetArtworkColors(playerInfo.visualizerTransitionFromArtworkData)
+    }
+
+    val profile = remember(
+        playerInfo.trackIdentity,
         playerInfo.songTitle,
         playerInfo.artistName,
-        playerInfo.trackIdentity,
+        playerInfo.albumName,
+        playerInfo.visualizerSongGenre
+    ) {
+        MusicVisualizerEngine.createProfile(
+            trackIdentifier = playerInfo.trackIdentity,
+            artist = playerInfo.artistName,
+            title = playerInfo.songTitle,
+            album = playerInfo.albumName,
+            genre = playerInfo.visualizerSongGenre
+        )
+    }
+    val previousProfile = remember(
+        playerInfo.visualizerTransitionFromTrackIdentity,
+        playerInfo.visualizerTransitionFromGenre
+    ) {
+        playerInfo.visualizerTransitionFromTrackIdentity?.let { identity ->
+            MusicVisualizerEngine.createProfile(
+                trackIdentifier = identity,
+                artist = "",
+                title = "",
+                genre = playerInfo.visualizerTransitionFromGenre
+            )
+        }
+    }
+
+    val density = context.resources.displayMetrics.density
+    val bitmapSize = (circleSize.value * density).roundToInt()
+        .coerceIn(SignatureVinylRenderer.MIN_BITMAP_SIZE, SignatureVinylRenderer.MAX_BITMAP_SIZE)
+
+    val currentPalette = MusicVisualizerEngine.paletteFromArtwork(
+        profile = profile,
+        artworkColors = artworkColors,
+        customization = customization,
+        artworkInfluence = if (options.artworkColorsEnabled) 1f else 0f
+    )
+    val uiPalette = previousProfile
+        ?.takeIf { playerInfo.visualizerTransitionProgress < 1f }
+        ?.let { oldProfile ->
+            val oldPalette = MusicVisualizerEngine.paletteFromArtwork(
+                profile = oldProfile,
+                artworkColors = previousArtworkColors,
+                customization = customization,
+                artworkInfluence = if (options.artworkColorsEnabled) 1f else 0f
+            )
+            val raw = playerInfo.visualizerTransitionProgress.coerceIn(0f, 1f)
+            MusicVisualizerEngine.interpolatePalette(
+                oldPalette,
+                currentPalette,
+                raw * raw * (3f - 2f * raw)
+            )
+        }
+        ?: currentPalette
+
+    CircularVisualizerDiagnostics.update(glanceId, "generating_signature_vinyl_bitmap", playerInfo)
+    val visualizerBitmap = remember(
+        profile,
+        previousProfile,
+        playerInfo.songTitle,
+        playerInfo.artistName,
         playerInfo.isPlaying,
         hasTrack,
-        accentColor,
-        playerInfo.albumArtUri,
-        playerInfo.albumArtBitmapData?.contentHashCode(),
+        options,
+        playerInfo.albumArtBitmapData,
+        playerInfo.visualizerTransitionFromArtworkData,
         playerInfo.animationElapsedMs,
+        playerInfo.spectrumElapsedMs,
         playerInfo.artworkRotationDegrees,
         playerInfo.visualizerAudioBands,
-        playerInfo.visualizerSongGenre,
-        playerInfo.visualizerTransitionFromTrackIdentity,
-        playerInfo.visualizerTransitionFromGenre,
-        playerInfo.visualizerTransitionProgress
+        playerInfo.visualizerTransitionProgress,
+        artworkColors,
+        previousArtworkColors,
+        bitmapSize
     ) {
-        CircularVisualizerDiagnostics.update(
-            glanceId,
-            "generating_neon_visualizer_bitmap",
-            playerInfo
-        )
-        NeonRadialRenderer.render(
-            profile = MusicVisualizerEngine.createProfile(
-                trackIdentifier = playerInfo.trackIdentity,
-                artist = playerInfo.artistName,
-                title = playerInfo.songTitle,
-                album = "",
-                genre = playerInfo.visualizerSongGenre
-            ),
+        SignatureVinylRenderer.render(
+            profile = profile,
             isPlaying = playerInfo.isPlaying,
             hasTrack = hasTrack,
-            accentColor = accentColor,
             elapsedSeconds = playerInfo.animationElapsedMs / 1000f,
+            spectrumElapsedSeconds = playerInfo.spectrumElapsedMs / 1000f,
             artworkBytes = playerInfo.albumArtBitmapData,
+            previousArtworkBytes = playerInfo.visualizerTransitionFromArtworkData,
             artworkRotationDegrees = playerInfo.artworkRotationDegrees,
             audioBands = playerInfo.visualizerAudioBands?.toFloatArray(),
-            previousProfile = playerInfo.visualizerTransitionFromTrackIdentity?.let {
-                MusicVisualizerEngine.createProfile(
-                    trackIdentifier = it,
-                    artist = "",
-                    title = "",
-                    genre = playerInfo.visualizerTransitionFromGenre
-                )
-            },
-            transitionProgress = playerInfo.visualizerTransitionProgress
+            previousProfile = previousProfile,
+            transitionProgress = playerInfo.visualizerTransitionProgress,
+            artworkColors = artworkColors,
+            previousArtworkColors = previousArtworkColors,
+            customization = customization,
+            options = options,
+            bitmapSize = bitmapSize
         )
     }
-    CircularVisualizerDiagnostics.update(glanceId, "building_glance_layout", playerInfo)
-    val tapAction = if (hasTrack) {
-        actionRunCallback<PlayerControlActionCallback>(
-            actionParametersOf(PlayerActions.key to PlayerActions.EXPAND_TOGGLE)
-        )
-    } else {
-        actionStartActivity<MainActivity>()
-    }
+
+    val openAppAction = actionStartActivity<MainActivity>()
+    val tapAction = openAppAction
+    val expandedLayout = circleSize >= 260.dp
+    val expandedControls = expandedLayout && hasTrack
+    val titleSp = (circleSize.value * 0.030f).coerceIn(8f, 14f).sp
+    val artistSp = (circleSize.value * 0.019f).coerceIn(6f, 9.5f).sp
+    val titleTextColor = Color(uiPalette.text)
+    val artistTextColor = Color(
+        MusicVisualizerEngine.blendArgb(uiPalette.text, uiPalette.background, 0.28f)
+    )
+    val titleWidth = circleSize * 0.66f
+    val fontScale = context.resources.configuration.fontScale.coerceIn(0.8f, 1.4f)
+    val title = fitWidgetTitle(
+        cleanWidgetTitle(playerInfo.songTitle),
+        maxChars = maxTitleChars(titleWidth.value, titleSp.value * fontScale, minimum = 12)
+    )
+    val artist = fitWidgetTitle(
+        playerInfo.artistName.trim(),
+        maxChars = maxTitleChars(titleWidth.value, artistSp.value * fontScale, minimum = 14)
+    )
+
+    CircularVisualizerDiagnostics.update(glanceId, "building_signature_vinyl_layout", playerInfo)
 
     Box(
         modifier = GlanceModifier.fillMaxSize(),
@@ -203,105 +279,163 @@ private fun CircularVisualizerContent(
     ) {
         Box(
             modifier = GlanceModifier.size(circleSize),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.TopCenter
         ) {
             Image(
                 provider = ImageProvider(visualizerBitmap),
                 contentDescription = context.getString(R.string.circular_visualizer_widget_desc),
-                modifier = GlanceModifier.fillMaxSize().clickable(tapAction),
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .clickable(tapAction),
                 contentScale = ContentScale.Fit
             )
 
-            if (hasTrack && playerInfo.isExpanded && circleSize >= 160.dp) {
-                Box(
+            if (hasTrack && title.isNotBlank()) {
+                Column(
                     modifier = GlanceModifier
-                        .size(artworkSize)
-                        .background(ColorProvider(Color(0x78000000)))
-                        .cornerRadius(artworkSize / 2)
-                        .clickable(tapAction),
-                    contentAlignment = Alignment.Center
+                        .width(titleWidth)
+                        .padding(top = circleSize * 0.594f),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Column(
-                        modifier = GlanceModifier
-                            .fillMaxSize()
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
+                    Text(
+                        text = title,
+                        maxLines = 1,
+                        style = TextStyle(
+                            color = ColorProvider(titleTextColor),
+                            fontSize = titleSp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    )
+                    if (expandedLayout && artist.isNotBlank()) {
                         Text(
-                            text = cleanWidgetTitle(playerInfo.songTitle),
+                            text = artist,
                             maxLines = 1,
                             style = TextStyle(
-                                color = ColorProvider(Color.White),
-                            fontSize = if (playerInfo.songTitle.length > 32) 7.sp else 9.sp,
-                                fontWeight = FontWeight.Bold,
+                                color = ColorProvider(artistTextColor),
+                                fontSize = artistSp,
                                 textAlign = TextAlign.Center
                             )
                         )
-                        if (playerInfo.artistName.isNotBlank()) {
-                            Text(
-                                text = playerInfo.artistName,
-                                maxLines = 1,
-                                style = TextStyle(
-                                    color = ColorProvider(Color(0xFFE0E0E0)),
-                                    fontSize = 7.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                            )
-                        }
                     }
                 }
             }
 
-            if (hasTrack && circleSize >= 160.dp) {
-                val controlSize = 48.dp
-                val iconSize = 24.dp
-                Box(
-                    modifier = GlanceModifier.fillMaxSize(),
-                    contentAlignment = Alignment.BottomCenter
-                ) {
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding(top = circleSize * if (expandedControls) 0.666f else 0.660f),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                if (expandedControls && hasTrack) {
+                    val touchSize = circleSize * 0.120f
+                    val visualSize = touchSize * 0.84f
+                    val iconSize = visualSize * 0.50f
+                    val gap = circleSize * 0.005f
+                    val playColor = Color(uiPalette.control)
+                    val playIcon = Color(uiPalette.backgroundDeep)
+                    val skipBackground = Color(
+                        MusicVisualizerEngine.blendArgb(
+                            uiPalette.backgroundDeep,
+                            uiPalette.background,
+                            0.40f
+                        )
+                    )
+                    val skipOutline = Color(
+                        MusicVisualizerEngine.blendArgb(
+                            uiPalette.background,
+                            uiPalette.highlight,
+                            0.34f
+                        )
+                    )
+                    val skipIcon = Color(uiPalette.text)
+
                     Row(
-                        modifier = GlanceModifier.padding(bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        PreviousButton(
-                            modifier = GlanceModifier.size(controlSize),
-                            backgroundColor = colors.prevNextBackground,
-                            iconColor = colors.prevNextIcon,
-                            cornerRadius = controlSize / 2,
-                            iconSize = iconSize
+                        TurntableIconControl(
+                            action = actionRunCallback<PlayerControlActionCallback>(
+                                actionParametersOf(PlayerActions.key to PlayerActions.PREVIOUS)
+                            ),
+                            touchSize = touchSize,
+                            visualSize = visualSize,
+                            iconSize = iconSize,
+                            iconProvider = ImageProvider(R.drawable.rounded_skip_previous_filled_24),
+                            backgroundColor = ColorProvider(skipBackground),
+                            outlineColor = ColorProvider(skipOutline),
+                            iconColor = ColorProvider(skipIcon),
+                            contentDescription = context.getString(R.string.previous_track)
                         )
-                        Spacer(modifier = GlanceModifier.width(5.dp))
-                        PlayPauseButton(
-                            modifier = GlanceModifier.size(controlSize),
-                            isPlaying = playerInfo.isPlaying,
-                            backgroundColor = colors.playPauseBackground,
-                            iconColor = colors.playPauseIcon,
-                            cornerRadius = controlSize / 2,
-                            iconSize = iconSize
+                        Spacer(modifier = GlanceModifier.width(gap))
+                        TurntableIconControl(
+                            action = actionRunCallback<PlayerControlActionCallback>(
+                                actionParametersOf(PlayerActions.key to PlayerActions.PLAY_PAUSE)
+                            ),
+                            touchSize = touchSize,
+                            visualSize = visualSize,
+                            iconSize = iconSize,
+                            iconProvider = ImageProvider(
+                                if (playerInfo.isPlaying) {
+                                    R.drawable.rounded_pause_filled_24
+                                } else {
+                                    R.drawable.rounded_play_arrow_filled_24
+                                }
+                            ),
+                            backgroundColor = ColorProvider(playColor),
+                            outlineColor = ColorProvider(
+                                Color(MusicVisualizerEngine.blendArgb(uiPalette.control, Color.White.toArgb(), 0.35f))
+                            ),
+                            iconColor = ColorProvider(playIcon),
+                            contentDescription = context.getString(
+                                if (playerInfo.isPlaying) R.string.cd_pause else R.string.cd_play
+                            )
                         )
-                        Spacer(modifier = GlanceModifier.width(5.dp))
-                        NextButton(
-                            modifier = GlanceModifier.size(controlSize),
-                            backgroundColor = colors.prevNextBackground,
-                            iconColor = colors.prevNextIcon,
-                            cornerRadius = controlSize / 2,
-                            iconSize = iconSize
+                        Spacer(modifier = GlanceModifier.width(gap))
+                        TurntableIconControl(
+                            action = actionRunCallback<PlayerControlActionCallback>(
+                                actionParametersOf(PlayerActions.key to PlayerActions.NEXT)
+                            ),
+                            touchSize = touchSize,
+                            visualSize = visualSize,
+                            iconSize = iconSize,
+                            iconProvider = ImageProvider(R.drawable.rounded_skip_next_filled_24),
+                            backgroundColor = ColorProvider(skipBackground),
+                            outlineColor = ColorProvider(skipOutline),
+                            iconColor = ColorProvider(skipIcon),
+                            contentDescription = context.getString(R.string.next_track)
                         )
                     }
-                }
-            } else if (hasTrack) {
-                Box(
-                    modifier = GlanceModifier.fillMaxSize(),
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    PlayPauseButton(
-                        modifier = GlanceModifier.padding(bottom = 5.dp).size(48.dp),
-                        isPlaying = playerInfo.isPlaying,
-                        backgroundColor = colors.playPauseBackground,
-                        iconColor = colors.playPauseIcon,
-                        cornerRadius = 24.dp,
-                        iconSize = 24.dp
+                } else {
+                    val touchSize = circleSize * 0.150f
+                    val visualSize = touchSize * 0.80f
+                    val iconSize = visualSize * 0.46f
+                    TurntableIconControl(
+                        action = if (hasTrack) {
+                            actionRunCallback<PlayerControlActionCallback>(
+                                actionParametersOf(PlayerActions.key to PlayerActions.PLAY_PAUSE)
+                            )
+                        } else {
+                            actionStartActivity<MainActivity>()
+                        },
+                        touchSize = touchSize,
+                        visualSize = visualSize,
+                        iconSize = iconSize,
+                        iconProvider = ImageProvider(
+                            if (hasTrack && playerInfo.isPlaying) {
+                                R.drawable.rounded_pause_filled_24
+                            } else {
+                                R.drawable.rounded_play_arrow_filled_24
+                            }
+                        ),
+                        backgroundColor = ColorProvider(Color(uiPalette.control)),
+                        outlineColor = ColorProvider(
+                            Color(MusicVisualizerEngine.blendArgb(uiPalette.control, Color.White.toArgb(), 0.35f))
+                        ),
+                        iconColor = ColorProvider(Color(uiPalette.backgroundDeep)),
+                        contentDescription = context.getString(
+                            if (hasTrack && playerInfo.isPlaying) R.string.cd_pause else R.string.cd_play
+                        )
                     )
                 }
             }
@@ -309,10 +443,52 @@ private fun CircularVisualizerContent(
     }
 }
 
-private val DEFAULT_ACCENT_COLOR = 0xFF8AB4F8.toInt()
-internal const val WIDGET_ERROR_TAG = "FRMUSICWidgetError"
+@Composable
+private fun TurntableIconControl(
+    action: Action,
+    touchSize: Dp,
+    visualSize: Dp,
+    iconSize: Dp,
+    iconProvider: ImageProvider,
+    backgroundColor: ColorProvider,
+    outlineColor: ColorProvider?,
+    iconColor: ColorProvider,
+    contentDescription: String
+) {
+    Box(
+        modifier = GlanceModifier
+            .size(touchSize)
+            .clickable(action),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = GlanceModifier
+                .size(visualSize)
+                .background(outlineColor ?: backgroundColor)
+                .cornerRadius(visualSize / 2),
+            contentAlignment = Alignment.Center
+        ) {
+            val inset = if (outlineColor != null) 1.5.dp else 0.dp
+            val innerSize = (visualSize - inset * 2).coerceAtLeast(18.dp)
+            Box(
+                modifier = GlanceModifier
+                    .size(innerSize)
+                    .background(backgroundColor)
+                    .cornerRadius(innerSize / 2),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    provider = iconProvider,
+                    contentDescription = contentDescription,
+                    modifier = GlanceModifier.size(iconSize),
+                    colorFilter = ColorFilter.tint(iconColor)
+                )
+            }
+        }
+    }
+}
 
-private val visualizerAccentCache = object : LruCache<String, Int>(128) {}
+internal const val WIDGET_ERROR_TAG = "FRMUSICWidgetError"
 
 private data class CircularWidgetDiagnosticsSnapshot(
     val stage: String,
@@ -326,8 +502,9 @@ private object CircularVisualizerDiagnostics {
         val state = playerInfo?.let {
             "hasTrack=${it.songTitle.isNotBlank()}, titleLength=${it.songTitle.length}, " +
                 "hasArtist=${it.artistName.isNotBlank()}, isPlaying=${it.isPlaying}, " +
-                "isExpanded=${it.isExpanded}, artworkBytes=${it.albumArtBitmapData?.size ?: 0}, " +
-                "hasArtworkUri=${!it.albumArtUri.isNullOrBlank()}"
+                "hasTitle=${it.songTitle.isNotBlank()}, artworkBytes=${it.albumArtBitmapData?.size ?: 0}, " +
+                "hasArtworkUri=${!it.albumArtUri.isNullOrBlank()}, " +
+                "palettePreset=${it.visualizerOptions.customization.preset}"
         } ?: "not_loaded"
         snapshots[glanceId.toString()] = CircularWidgetDiagnosticsSnapshot(stage, state)
     }
@@ -345,60 +522,26 @@ private val WIDGET_TITLE_PREFIXES = listOf(
     Regex("""(?i)^\s*(?:\[|\()?(?:official (?:music )?video|official audio|lyrics|hd)(?:\]|\))?[\s:-]*""")
 )
 
+/**
+ * Preserved from the original widget after the cleanWidgetTitle() composition failure.
+ * Missing or blank titles safely fall back to an empty string.
+ */
 internal fun cleanWidgetTitle(title: String): String {
     var cleaned = title.trim()
     WIDGET_TITLE_PREFIXES.forEach { cleaned = cleaned.replace(it, "") }
     return cleaned.trim().ifBlank { title.trim() }
 }
 
-private fun resolveVisualizerAccentColor(
-    bitmapData: ByteArray?,
-    artUri: String?,
-    fallbackColor: Int
-): Int {
-    val cacheKey = artUri
-        ?.takeIf(String::isNotBlank)
-        ?.let { "$it:${bitmapData?.size ?: 0}" }
-        ?: bitmapData?.let { "inline:${it.contentHashCode()}" }
-        ?: return fallbackColor
-    visualizerAccentCache.get(cacheKey)?.let { return it }
-    if (bitmapData == null) return fallbackColor
+/** Controlled ellipsis for the Glance Text element, which has no overflow property. */
+internal fun fitWidgetTitle(title: String, maxChars: Int): String {
+    val clean = title.trim()
+    if (clean.isEmpty()) return ""
+    val safeMax = maxChars.coerceAtLeast(2)
+    if (clean.length <= safeMax) return clean
+    return clean.take(safeMax - 1).trimEnd() + "…"
+}
 
-    val extractedColor = try {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bitmapData, 0, bitmapData.size, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            fallbackColor
-        } else {
-            var sampleSize = 1
-            while (bounds.outWidth / sampleSize > 64 || bounds.outHeight / sampleSize > 64) {
-                sampleSize *= 2
-            }
-            val bitmap = BitmapFactory.decodeByteArray(
-                bitmapData,
-                0,
-                bitmapData.size,
-                BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            )
-            if (bitmap == null) {
-                fallbackColor
-            } else {
-                try {
-                    Palette.from(bitmap)
-                        .maximumColorCount(8)
-                        .generate()
-                        .dominantSwatch
-                        ?.rgb
-                        ?: fallbackColor
-                } finally {
-                    bitmap.recycle()
-                }
-            }
-        }
-    } catch (exception: Exception) {
-        Log.w(WIDGET_ERROR_TAG, "Artwork palette extraction failed; using fallback color", exception)
-        fallbackColor
-    }
-    visualizerAccentCache.put(cacheKey, extractedColor)
-    return extractedColor
+internal fun maxTitleChars(widthDp: Float, fontSp: Float, minimum: Int = 10): Int {
+    if (widthDp <= 0f || fontSp <= 0f) return minimum
+    return (widthDp / (fontSp * 0.56f)).toInt().coerceAtLeast(minimum)
 }

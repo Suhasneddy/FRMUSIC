@@ -1,4 +1,4 @@
-﻿package com.unshoo.pixelmusic.presentation.screens
+package com.unshoo.pixelmusic.presentation.screens
 
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -73,6 +73,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.navigation.NavController
 import com.unshoo.pixelmusic.presentation.components.CollapsibleCommonTopBar
 import com.unshoo.pixelmusic.presentation.components.MiniPlayerHeight
+import com.unshoo.pixelmusic.presentation.components.VisualizerColorStudioDialog
 import com.unshoo.pixelmusic.presentation.viewmodel.PlayerViewModel
 import com.unshoo.pixelmusic.presentation.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
@@ -119,6 +120,7 @@ fun ExperimentalSettingsScreen(
 
     val topBarHeight = remember { Animatable(maxTopBarHeightPx) }
     var collapseFraction by remember { mutableStateOf(0f) }
+    var showVisualizerColorStudio by remember { mutableStateOf(false) }
 
     LaunchedEffect(topBarHeight.value) {
         collapseFraction = 1f - ((topBarHeight.value - minTopBarHeightPx) / (maxTopBarHeightPx - minTopBarHeightPx)).coerceIn(0f, 1f)
@@ -893,6 +895,43 @@ fun ExperimentalSettingsScreen(
                                 )
                             }
                         )
+                        Surface(
+                            onClick = { showVisualizerColorStudio = true },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MusicNote,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.vinyl_studio_entry_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.vinyl_studio_entry_subtitle),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.vinyl_studio_edit),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                         Text(
                             text = stringResource(R.string.presentation_batch_f_exp_visualizer_widget_note),
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -984,6 +1023,16 @@ fun ExperimentalSettingsScreen(
             collapseFraction = collapseFraction,
             headerHeight = currentTopBarHeightDp,
             onBackClick = onNavigationIconClick
+        )
+    }
+
+    if (showVisualizerColorStudio) {
+        VisualizerColorStudioDialog(
+            settings = uiState.visualizerSettings,
+            onDismiss = { showVisualizerColorStudio = false },
+            onSelectPreset = settingsViewModel::setVisualizerCustomizationPreset,
+            onCustomColor = settingsViewModel::setVisualizerCustomColor,
+            onReset = settingsViewModel::resetVisualizerColorCustomization
         )
     }
 }

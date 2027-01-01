@@ -1,4 +1,4 @@
-﻿package com.unshoo.pixelmusic.data.preferences
+package com.unshoo.pixelmusic.data.preferences
 
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -21,6 +21,7 @@ import com.unshoo.pixelmusic.data.model.FolderSource
 import com.unshoo.pixelmusic.data.model.LyricsSourcePreference
 import com.unshoo.pixelmusic.data.model.AudioOutputMode
 import com.unshoo.pixelmusic.data.model.TransitionSettings
+import com.unshoo.pixelmusic.data.model.VisualizerCustomization
 import com.unshoo.pixelmusic.data.equalizer.EqualizerPreset
 import com.unshoo.pixelmusic.data.model.StorageFilter
 import javax.inject.Inject
@@ -177,6 +178,7 @@ constructor(
         val VISUALIZER_AUTO_COLOR_CHANGES_ENABLED = booleanPreferencesKey("visualizer_auto_color_changes_enabled")
         val VISUALIZER_ARTWORK_COLORS_ENABLED = booleanPreferencesKey("visualizer_artwork_colors_enabled")
         val VISUALIZER_BATTERY_SAVING_MODE = booleanPreferencesKey("visualizer_battery_saving_mode")
+        val VISUALIZER_CUSTOMIZATION_JSON = stringPreferencesKey("visualizer_customization_v1")
 
         val ARTIST_DELIMITERS = stringPreferencesKey("artist_delimiters")
         val ARTIST_WORD_DELIMITERS = stringPreferencesKey("artist_word_delimiters")
@@ -902,6 +904,8 @@ constructor(
             preferences[PreferencesKeys.VISUALIZER_AUTO_COLOR_CHANGES_ENABLED] = settings.automaticColorChangesEnabled
             preferences[PreferencesKeys.VISUALIZER_ARTWORK_COLORS_ENABLED] = settings.artworkColorsEnabled
             preferences[PreferencesKeys.VISUALIZER_BATTERY_SAVING_MODE] = settings.batterySavingMode
+            preferences[PreferencesKeys.VISUALIZER_CUSTOMIZATION_JSON] =
+                json.encodeToString(settings.customization)
         }
     }
 
@@ -914,7 +918,13 @@ constructor(
             movementIntensity = preferences[PreferencesKeys.VISUALIZER_MOVEMENT_INTENSITY] ?: 0.7f,
             automaticColorChangesEnabled = preferences[PreferencesKeys.VISUALIZER_AUTO_COLOR_CHANGES_ENABLED] ?: true,
             artworkColorsEnabled = preferences[PreferencesKeys.VISUALIZER_ARTWORK_COLORS_ENABLED] ?: true,
-            batterySavingMode = preferences[PreferencesKeys.VISUALIZER_BATTERY_SAVING_MODE] ?: false
+            batterySavingMode = preferences[PreferencesKeys.VISUALIZER_BATTERY_SAVING_MODE] ?: false,
+            customization = preferences[PreferencesKeys.VISUALIZER_CUSTOMIZATION_JSON]
+                ?.let { raw ->
+                    runCatching { json.decodeFromString<VisualizerCustomization>(raw) }
+                        .getOrDefault(VisualizerCustomization())
+                }
+                ?: VisualizerCustomization()
         ).sanitized()
 
     val favoriteSongIdsFlow: Flow<Set<String>> =

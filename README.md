@@ -32,6 +32,18 @@ Download the universal debug APK for the redesigned FRMUSIC app (supports arm64 
 
 On Android, enable installation from your browser or file manager if prompted.
 
+### Signature Vinyl 4.0 widget
+
+This build replaces the circular widget with a spinning, grooved FRMUSIC turntable: a 56–64 bar radial spectrum, a stationary tonearm and outer ring, and upright metadata/controls. Each song gets a deterministic animation profile and an artwork-derived palette; Settings → Vinyl visualizer → **Widget colors & style** adds eight presets plus seven editable color channels.
+
+![Signature Vinyl 4.0 widget preview](docs/widget-preview-signature-vinyl.png)
+
+Implementation details, emulator evidence and the remaining physical-device checklist are in [docs/QUALITY_AUDIT_V4.md](docs/QUALITY_AUDIT_V4.md) and [docs/VISUALIZER.md](docs/VISUALIZER.md).
+
+**Download for your phone:** [FRMUSIC v4.5 Signature Vinyl — debug test release](https://github.com/Suhasneddy/FRMUSIC/releases/tag/signature-vinyl-4.5) · [arm64-v8a APK for Motorola Edge 50 Fusion](https://github.com/Suhasneddy/FRMUSIC/releases/download/signature-vinyl-4.5/FRMUSIC-v4.5-signature-vinyl-arm64-v8a-debug.apk) · [universal APK](https://github.com/Suhasneddy/FRMUSIC/releases/download/signature-vinyl-4.5/FRMUSIC-v4.5-signature-vinyl-universal-debug.apk)
+
+This is a pre-release debug build (`com.unshoo.pixelmusic.debug`) so it can install alongside the stable app. Emulator verification used the universal build; Motorola physical verification is still pending.
+
 PixelMusic is an open-source Android music player for local audio and connected music servers. In this build, you can play files stored on your device or connect a Jellyfin or Subsonic-compatible server. You can also build smart playlists using AI within the same app.
 
 It supports high-resolution local audio formats including FLAC, ALAC, WAV, APE, and MP3. The interface automatically picks its color scheme from the album art of the track that is currently playing. There are no ads and no subscriptions.

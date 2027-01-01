@@ -1,4 +1,4 @@
-﻿package com.unshoo.pixelmusic.presentation.screens
+package com.unshoo.pixelmusic.presentation.screens
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -45,6 +45,24 @@ class LibraryScreenFolderNavigationAnimationTest {
             resolveFolderNavigationDirection(
                 initialPath = "/storage/emulated/0/Music/Rock",
                 targetPath = "/storage/emulated/0/Music/Jazz"
+            )
+        )
+    }
+
+    @Test
+    fun `resolveFolderNavigationDirection handles windows separators on jvm test hosts`() {
+        assertEquals(
+            -1,
+            resolveFolderNavigationDirection(
+                initialPath = "C:\\Music\\Rock",
+                targetPath = "C:\\Music"
+            )
+        )
+        assertEquals(
+            1,
+            resolveFolderNavigationDirection(
+                initialPath = "C:\\Music",
+                targetPath = "C:\\Music\\Rock"
             )
         )
     }

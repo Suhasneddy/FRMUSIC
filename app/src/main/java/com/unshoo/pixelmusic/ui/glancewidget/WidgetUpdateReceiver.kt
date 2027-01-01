@@ -1,26 +1,70 @@
-﻿package com.unshoo.pixelmusic.ui.glancewidget
+package com.unshoo.pixelmusic.ui.glancewidget
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.updateAppWidgetState
+import com.unshoo.pixelmusic.data.preferences.UserPreferencesRepository
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
 class WidgetUpdateReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != "com.unshoo.pixelmusic.ACTION_WIDGET_UPDATE_PLAYBACK_STATE") return
+        val action = intent.action ?: return
+        if (action != ACTION_WIDGET_UPDATE_PLAYBACK_STATE &&
+            action != ACTION_VISUALIZER_SETTINGS_CHANGED
+        ) {
+            return
+        }
 
         val pendingResult = goAsync()
-        val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         scope.launch {
             try {
                 val glanceAppWidgetManager = GlanceAppWidgetManager(context)
+
+                if (action == ACTION_VISUALIZER_SETTINGS_CHANGED) {
+                    val repository = EntryPointAccessors.fromApplication(
+                        context.applicationContext,
+                        WidgetSettingsEntryPoint::class.java
+                    ).userPreferencesRepository()
+                    val options = repository.visualizerSettingsFlow.first().toWidgetOptions()
+                    val circularIds = glanceAppWidgetManager.getGlanceIds(
+                        CircularVisualizerWidget::class.java
+                    )
+                    circularIds.forEach { glanceId ->
+                        val liveFrame = CircularWidgetFrameStore.get(glanceId)
+                        if (liveFrame != null) {
+                            // A running playback loop owns the durable state. Refreshing the
+                            // in-memory frame gives immediate feedback without another disk write.
+                            CircularWidgetFrameStore.put(
+                                glanceId,
+                                liveFrame.copy(visualizerOptions = options)
+                            )
+                        } else {
+                            updateAppWidgetState(
+                                context,
+                                PlayerInfoStateDefinition,
+                                glanceId
+                            ) { playerInfo ->
+                                playerInfo.copy(visualizerOptions = options)
+                            }
+                        }
+                        CircularVisualizerWidget().update(context, glanceId)
+                    }
+                    return@launch
+                }
 
                 val glanceIds = glanceAppWidgetManager.getGlanceIds(PixelPlayerGlanceWidget::class.java)
                 glanceIds.forEach { glanceId ->
@@ -55,4 +99,17 @@ class WidgetUpdateReceiver : BroadcastReceiver() {
             }
         }
     }
+
+    companion object {
+        const val ACTION_WIDGET_UPDATE_PLAYBACK_STATE =
+            "com.unshoo.pixelmusic.ACTION_WIDGET_UPDATE_PLAYBACK_STATE"
+        const val ACTION_VISUALIZER_SETTINGS_CHANGED =
+            "com.unshoo.pixelmusic.ACTION_VISUALIZER_SETTINGS_CHANGED"
+    }
+}
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface WidgetSettingsEntryPoint {
+    fun userPreferencesRepository(): UserPreferencesRepository
 }

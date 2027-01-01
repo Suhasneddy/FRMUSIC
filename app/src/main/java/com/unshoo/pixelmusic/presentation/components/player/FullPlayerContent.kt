@@ -1,4 +1,4 @@
-﻿package com.unshoo.pixelmusic.presentation.components.player
+package com.unshoo.pixelmusic.presentation.components.player
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -118,6 +118,7 @@ import com.unshoo.pixelmusic.data.preferences.AlbumArtQuality
 import com.unshoo.pixelmusic.data.preferences.CarouselStyle
 import com.unshoo.pixelmusic.data.preferences.FullPlayerLoadingTweaks
 import com.unshoo.pixelmusic.data.preferences.VisualizerSettings
+import com.unshoo.pixelmusic.data.visualizer.ArtworkColors
 import com.unshoo.pixelmusic.data.visualizer.VinylRotationState
 import com.unshoo.pixelmusic.presentation.components.AlbumCarouselSection
 import com.unshoo.pixelmusic.presentation.components.VinylVisualizerArtwork
@@ -314,6 +315,16 @@ fun FullPlayerContent(
         albumArtworkColorScheme?.dark?.primary?.toArgb() ?: playerAccentColor.toArgb()
     } else {
         playerAccentColor.toArgb()
+    }
+    val visualizerArtworkColors = if (visualizerSettings.artworkColorsEnabled) {
+        ArtworkColors(
+            primary = visualizerAccentColor,
+            secondary = albumArtworkColorScheme?.dark?.secondary?.toArgb(),
+            accent = albumArtworkColorScheme?.dark?.tertiary?.toArgb(),
+            background = albumArtworkColorScheme?.dark?.surfaceContainerLowest?.toArgb()
+        )
+    } else {
+        ArtworkColors(primary = visualizerAccentColor)
     }
     val playerOnAccentColor = LocalMaterialTheme.current.onPrimary
     val transportPlayPauseColors = expressivePlayPauseButtonColors(LocalMaterialTheme.current)
@@ -535,7 +546,7 @@ fun FullPlayerContent(
             albumArtQuality = albumArtQuality,
             visualizerSettings = visualizerSettings,
             vinylRotationState = vinylRotationState,
-            visualizerAccentColor = visualizerAccentColor,
+            visualizerArtworkColors = visualizerArtworkColors,
             requestedScrollIndex = pendingCarouselIndex,
             onSongSelected = onAlbumSongSelected,
             onAlbumClick = { albumSong ->
@@ -921,7 +932,7 @@ private fun FullPlayerAlbumCoverSection(
     albumArtQuality: AlbumArtQuality,
     visualizerSettings: VisualizerSettings,
     vinylRotationState: androidx.compose.runtime.MutableState<VinylRotationState>,
-    visualizerAccentColor: Int,
+    visualizerArtworkColors: ArtworkColors,
     requestedScrollIndex: Int?,
     onSongSelected: (Song, Int) -> Unit,
     onAlbumClick: (Song) -> Unit,
@@ -1009,7 +1020,7 @@ private fun FullPlayerAlbumCoverSection(
                         modifier = itemModifier,
                         settings = visualizerSettings,
                         rotationState = vinylRotationState,
-                        accentColor = visualizerAccentColor,
+                        artworkColors = visualizerArtworkColors,
                         albumArtQuality = albumArtQuality,
                         isPlaying = isPlayingProvider(),
                         expansionFractionProvider = expansionFractionProvider

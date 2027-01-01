@@ -57,18 +57,22 @@ data class WidgetThemeColors(
 data class PlayerInfo(
     val songTitle: String = "",
     val artistName: String = "",
+    val albumName: String = "",
     val trackIdentity: String? = null,
     val isPlaying: Boolean = false,
     val albumArtUri: String? = null,
     val albumArtBitmapData: ByteArray? = null,
     val currentPositionMs: Long = 0L,
     val animationElapsedMs: Long = 0L,
+    val spectrumElapsedMs: Long = 0L,
     val artworkRotationDegrees: Float = 0f,
     val visualizerAudioBands: List<Float>? = null,
     val visualizerSongGenre: String? = null,
     val visualizerTransitionFromTrackIdentity: String? = null,
     val visualizerTransitionFromGenre: String? = null,
+    val visualizerTransitionFromArtworkData: ByteArray? = null,
     val visualizerTransitionProgress: Float = 1f,
+    val visualizerOptions: WidgetVisualizerOptions = WidgetVisualizerOptions(),
     val totalDurationMs: Long = 0L,
     val isFavorite: Boolean = false,
     val lyrics: Lyrics? = null,
@@ -87,6 +91,7 @@ data class PlayerInfo(
 
         if (songTitle != other.songTitle) return false
         if (artistName != other.artistName) return false
+        if (albumName != other.albumName) return false
         if (trackIdentity != other.trackIdentity) return false
         if (isPlaying != other.isPlaying) return false
         if (albumArtUri != other.albumArtUri) return false
@@ -96,12 +101,18 @@ data class PlayerInfo(
         } else if (other.albumArtBitmapData != null) return false
         if (currentPositionMs != other.currentPositionMs) return false
         if (animationElapsedMs != other.animationElapsedMs) return false
+        if (spectrumElapsedMs != other.spectrumElapsedMs) return false
         if (artworkRotationDegrees != other.artworkRotationDegrees) return false
         if (visualizerAudioBands != other.visualizerAudioBands) return false
         if (visualizerSongGenre != other.visualizerSongGenre) return false
         if (visualizerTransitionFromTrackIdentity != other.visualizerTransitionFromTrackIdentity) return false
         if (visualizerTransitionFromGenre != other.visualizerTransitionFromGenre) return false
+        if (visualizerTransitionFromArtworkData != null) {
+            if (other.visualizerTransitionFromArtworkData == null) return false
+            if (!visualizerTransitionFromArtworkData.contentEquals(other.visualizerTransitionFromArtworkData)) return false
+        } else if (other.visualizerTransitionFromArtworkData != null) return false
         if (visualizerTransitionProgress != other.visualizerTransitionProgress) return false
+        if (visualizerOptions != other.visualizerOptions) return false
         if (totalDurationMs != other.totalDurationMs) return false
         if (isFavorite != other.isFavorite) return false
         if (queue != other.queue) return false
@@ -118,18 +129,22 @@ data class PlayerInfo(
     override fun hashCode(): Int {
         var result = songTitle.hashCode()
         result = 31 * result + artistName.hashCode()
+        result = 31 * result + albumName.hashCode()
         result = 31 * result + (trackIdentity?.hashCode() ?: 0)
         result = 31 * result + isPlaying.hashCode()
         result = 31 * result + (albumArtUri?.hashCode() ?: 0)
         result = 31 * result + (albumArtBitmapData?.contentHashCode() ?: 0)
         result = 31 * result + currentPositionMs.hashCode()
         result = 31 * result + animationElapsedMs.hashCode()
+        result = 31 * result + spectrumElapsedMs.hashCode()
         result = 31 * result + artworkRotationDegrees.hashCode()
         result = 31 * result + (visualizerAudioBands?.hashCode() ?: 0)
         result = 31 * result + (visualizerSongGenre?.hashCode() ?: 0)
         result = 31 * result + (visualizerTransitionFromTrackIdentity?.hashCode() ?: 0)
         result = 31 * result + (visualizerTransitionFromGenre?.hashCode() ?: 0)
+        result = 31 * result + (visualizerTransitionFromArtworkData?.contentHashCode() ?: 0)
         result = 31 * result + visualizerTransitionProgress.hashCode()
+        result = 31 * result + visualizerOptions.hashCode()
         result = 31 * result + totalDurationMs.hashCode()
         result = 31 * result + isFavorite.hashCode()
         result = 31 * result + queue.hashCode()

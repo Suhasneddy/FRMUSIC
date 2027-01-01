@@ -1,6 +1,7 @@
-﻿package com.unshoo.pixelmusic.presentation.viewmodel
+package com.unshoo.pixelmusic.presentation.viewmodel
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -27,6 +28,10 @@ import com.unshoo.pixelmusic.data.preferences.AlbumArtPaletteStyle
 import com.unshoo.pixelmusic.data.preferences.CollagePattern
 import com.unshoo.pixelmusic.data.preferences.FullPlayerLoadingTweaks
 import com.unshoo.pixelmusic.data.preferences.VisualizerSettings
+import com.unshoo.pixelmusic.data.model.VisualizerColorChannel
+import com.unshoo.pixelmusic.data.model.VisualizerCustomization
+import com.unshoo.pixelmusic.data.visualizer.MusicVisualizerEngine
+import com.unshoo.pixelmusic.ui.glancewidget.WidgetUpdateReceiver
 import com.unshoo.pixelmusic.data.preferences.ThemePreferencesRepository
 import com.unshoo.pixelmusic.data.repository.LyricsRepository
 import com.unshoo.pixelmusic.data.repository.MusicRepository
@@ -494,9 +499,82 @@ class SettingsViewModel @Inject constructor(
     fun setVisualizerBatterySavingMode(enabled: Boolean) =
         updateVisualizerSettings { it.copy(batterySavingMode = enabled) }
 
+    fun setVisualizerCustomizationPreset(preset: String) =
+        updateVisualizerSettings { settings ->
+            val current = settings.customization
+            val next = when (preset) {
+                VisualizerCustomization.PRESET_CUSTOM -> {
+                    // Entering Custom starts from exactly what the studio shows today, then lets
+                    // the user edit individual channels without cherry-picking stale swatches.
+                    val base = MusicVisualizerEngine.previewPalette(current)
+                    VisualizerCustomization(
+                        preset = VisualizerCustomization.PRESET_CUSTOM,
+                        background = base.background,
+                        primary = base.primary,
+                        secondary = base.secondary,
+                        highlight = base.highlight,
+                        ring = base.ring,
+                        control = base.control,
+                        text = base.text
+                    )
+                }
+                else -> VisualizerCustomization(preset = preset)
+            }
+            settings.copy(
+                customization = next.sanitized()
+            )
+        }
+
+    fun setVisualizerCustomColor(channel: VisualizerColorChannel, color: Int) =
+        updateVisualizerSettings { settings ->
+            val current = settings.customization
+            val seeded = if (current.preset in VisualizerCustomization.NAMED_PRESETS) {
+                // Pin the other channels to the chosen preset before entering custom mode so
+                // editing one swatch does not unexpectedly drop the rest back to song colours.
+                val base = MusicVisualizerEngine.presetPalette(current.preset)
+                if (base != null) {
+                    current.copy(
+                        background = base.background,
+                        primary = base.primary,
+                        secondary = base.secondary,
+                        highlight = base.highlight,
+                        ring = base.ring,
+                        control = base.control,
+                        text = base.text
+                    )
+                } else {
+                    current
+                }
+            } else {
+                current
+            }
+            settings.copy(
+                customization = seeded
+                    .withColor(channel, color)
+                    .copy(preset = VisualizerCustomization.PRESET_CUSTOM)
+                    .sanitized()
+            )
+        }
+
+    fun resetVisualizerColorCustomization() =
+        updateVisualizerSettings { settings ->
+            settings.copy(
+                customization = VisualizerCustomization(
+                    preset = VisualizerCustomization.PRESET_AUTO
+                )
+            )
+        }
+
     private fun updateVisualizerSettings(transform: (VisualizerSettings) -> VisualizerSettings) {
         viewModelScope.launch {
             userPreferencesRepository.updateVisualizerSettings(transform)
+            // The widget may outlive the playback service. Ask it to pick up new colours even
+            // when no animation frame loop is currently running.
+            context.sendBroadcast(
+                Intent(context, WidgetUpdateReceiver::class.java).apply {
+                    action = WidgetUpdateReceiver.ACTION_VISUALIZER_SETTINGS_CHANGED
+                }
+            )
         }
     }
 

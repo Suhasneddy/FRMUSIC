@@ -1,5 +1,6 @@
 package com.unshoo.pixelmusic.data.visualizer
 
+import com.unshoo.pixelmusic.data.model.VisualizerCustomization
 import com.unshoo.pixelmusic.data.playlist.nlp.GenreFamily
 import com.unshoo.pixelmusic.data.playlist.nlp.GenreTaxonomy
 import java.text.Normalizer
@@ -13,13 +14,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * The song "type" that drives the neon radial choreography.
- *
- * Tags are mapped through [GenreTaxonomy], so genre spellings such as "Drum & Bass",
- * "Alt Rock" or "R&B" resolve consistently. [SIGNATURE] is used when a track has no usable
- * type information: it still receives a unique seeded arrangement and stays audio-reactive.
- */
+/** The song "type" that selects the base spectrum choreography. */
 enum class VisualizerSongType(val choreographyName: String) {
     SERENE("Slow tide"),
     PULSE("Electric pulse"),
@@ -27,16 +22,12 @@ enum class VisualizerSongType(val choreographyName: String) {
     BOUNCE("Low-end bounce"),
     GROOVE("Liquid groove"),
     CINEMATIC("Slow bloom"),
-    SIGNATURE("Neon signature")
+    SIGNATURE("Vinyl signature")
 }
 
 /**
- * A deterministic design for one track.
- *
- * [mainRayCount], [phaseOffsetRadians], [patternOffsetRadians], [accentRayOffset], amplitude
- * and speed are all seeded from the track identity. The [songType] controls the choreography
- * family and colour scheme, so songs of the same type share a character without ever having
- * identical bar layouts.
+ * A deterministic design for one track. The seed controls bar count, phase, palette fallback and
+ * the small traits that make two tracks with the same genre feel like distinct records.
  */
 data class VisualizerProfile(
     val seed: Int,
@@ -52,9 +43,9 @@ data class VisualizerProfile(
 )
 
 /**
- * A single rounded capsule in the ring. All radii are expressed as fractions of the
- * visualizer's half-size (the distance from the centre to the outer glow edge), which lets
- * the same choreography drive the home-screen bitmap and the full-player Canvas.
+ * One radial bar. All radii are fractions of the visualizer half-size. The renderer adds the bar's
+ * round caps and glow outside [startFraction] + [lengthFraction], then clips to its permitted
+ * annulus, so the maximum centreline radius is deliberately below the visible outer ring.
  */
 data class VisualizerRay(
     val angleRadians: Double,
@@ -67,28 +58,53 @@ data class VisualizerRay(
     val sparkLengthFraction: Float = 0f
 )
 
-data class VisualizerPalette(
-    val warm: Int,
-    val shell: Int,
-    val cool: Int,
-    val accent: Int,
-    val discCenter: Int,
-    val discEdge: Int,
-    val warmAngleDegrees: Float = -112f
+/** Swatches extracted from album artwork. Null swatches let the deterministic fallback fill in. */
+data class ArtworkColors(
+    val primary: Int,
+    val secondary: Int? = null,
+    val accent: Int? = null,
+    val background: Int? = null
 )
+
+/**
+ * The complete colour language for the turntable. [primary] and [secondary] drive the spectrum
+ * gradient, [highlight] catches the travelling energy peak, [ring] draws the illuminated rim,
+ * [control] drives the main transport button and [text] is the cream information colour.
+ */
+data class VisualizerPalette(
+    val primary: Int,
+    val secondary: Int,
+    val highlight: Int,
+    val ring: Int,
+    val control: Int,
+    val background: Int,
+    val backgroundDeep: Int,
+    val text: Int,
+    val ink: Int = text,
+    val warmAngleDegrees: Float = -112f
+) {
+    // Semantic aliases kept for callers built against the previous palette model.
+    val warm: Int get() = highlight
+    val shell: Int get() = secondary
+    val cool: Int get() = primary
+    val accent: Int get() = highlight
+    val discCenter: Int get() = background
+    val discEdge: Int get() = backgroundDeep
+}
 
 data class VinylRotationState(
     val angleDegrees: Float,
     val angularVelocityDegreesPerSecond: Float
 )
 
-private data class NeonColorScheme(
-    val warm: Int,
-    val shell: Int,
-    val cool: Int,
-    val accent: Int,
-    val discCenter: Int,
-    val discEdge: Int,
+private data class PaletteScheme(
+    val primary: Int,
+    val secondary: Int,
+    val highlight: Int,
+    val ring: Int,
+    val control: Int,
+    val background: Int,
+    val backgroundDeep: Int,
     val warmAngleDegrees: Float
 )
 
@@ -100,9 +116,7 @@ private data class TypeMotion(
     val audioWeight: Float,
     val reactiveGain: Float,
     val widthScale: Float,
-    val tiltRadians: Float,
-    val swayRate: Float,
-    val rayCount: IntRange
+    val travelSpeed: Float
 )
 
 private enum class TextCue(val type: VisualizerSongType, val phrases: List<String>) {
@@ -153,177 +167,128 @@ private enum class TextCue(val type: VisualizerSongType, val phrases: List<Strin
 }
 
 /**
- * Pure-Kotlin visualizer brain shared by the Glance home-screen widget and the Compose player.
+ * Pure-Kotlin visualizer brain shared by the Glance home-screen widget and Now Playing.
  *
- * It deliberately has no Android graphics dependency, so the choreography and palette maths
- * can be unit-tested on the JVM.
+ * Geometry, timing and colour are deterministic from the track identity. Audio bands only add
+ * bounded boosts while playing; the choreography remains readable when analysis is unavailable.
  */
 object MusicVisualizerEngine {
-    const val DEFAULT_GOLD = 0xFFFFC45C.toInt()
+    const val DEFAULT_GOLD = 0xFFFFC57A.toInt()
 
-    /** Artwork, ring and capsule geometry as fractions of the visualizer half-size. */
-    const val ART_RADIUS_FRACTION = 0.565f
-    const val RING_RADIUS_FRACTION = 0.660f
-    const val BAR_START_FRACTION = 0.733f
-    const val BAR_START_JITTER = 0.012f
-    const val BAR_WIDTH_FRACTION = 0.0405f
-    const val BAR_END_LIMIT_FRACTION = 0.910f
-    const val SPARK_END_LIMIT_FRACTION = 0.920f
-    const val BAR_MIN_LENGTH_FRACTION = 0.022f
+    // ---- Circular geometry, all expressed as fractions of the visualizer half-size. ----
+    /** Hard transparent safety margin: every drawn pixel stays inside this radius. */
+    const val SAFE_RADIUS_FRACTION = 0.955f
+    /** Thin glass boundary of the circular widget. */
+    const val OUTER_BOUNDARY_RADIUS_FRACTION = 0.946f
+    /** Illuminated, stationary outer ring. */
+    const val RING_RADIUS_FRACTION = 0.878f
+    const val RING_STROKE_FRACTION = 0.006f
+    /** The spectrum receives its own clip radius before the ring so glow can never touch it. */
+    const val SPECTRUM_CLIP_RADIUS_FRACTION = 0.862f
+    /** Outer edge of the turntable platter. */
+    const val PLATTER_RADIUS_FRACTION = 0.535f
+    /** Physical record radius. */
+    const val VINYL_RADIUS_FRACTION = 0.455f
+    /** Central album-label artwork radius (diameter is the same number as a fraction of D). */
+    const val ART_RADIUS_FRACTION = 0.185f
+    const val LABEL_RING_RADIUS_FRACTION = 0.203f
+
+    /** Centreline start/end of the radial spectrum. Caps and blur are added inside the clip. */
+    const val SPECTRUM_START_FRACTION = 0.610f
+    const val BAR_START_FRACTION = SPECTRUM_START_FRACTION
+    const val BAR_START_JITTER = 0.0025f
+    const val BAR_END_LIMIT_FRACTION = 0.824f
+    const val SPECTRUM_END_LIMIT_FRACTION = BAR_END_LIMIT_FRACTION
+    const val SPARK_END_LIMIT_FRACTION = BAR_END_LIMIT_FRACTION
+    const val BAR_WIDTH_FRACTION = 0.0145f
+    const val BAR_GLOW_RADIUS_FRACTION = 0.0075f
+    const val BAR_MIN_LENGTH_FRACTION = 0.014f
+    const val BAR_MAX_LENGTH_FRACTION = 0.226f
 
     private const val TWO_PI = (2.0 * PI).toFloat()
     private const val DEGREES_TO_RADIANS = (PI / 180.0).toFloat()
+    private const val MIN_BAR_COUNT = 56
+    private const val MAX_BAR_COUNT = 64
 
     private val TYPE_MOTION = mapOf(
         VisualizerSongType.SERENE to TypeMotion(
-            speed = 0.54f,
-            amplitude = 0.80f,
-            minLength = 0.024f,
-            maxLength = 0.184f,
-            audioWeight = 0.82f,
-            reactiveGain = 0.82f,
-            widthScale = 1.10f,
-            tiltRadians = 0.066f,
-            swayRate = 0.060f,
-            rayCount = 26..30
+            speed = 0.48f, amplitude = 0.82f, minLength = 0.012f, maxLength = 0.158f,
+            audioWeight = 0.75f, reactiveGain = 0.82f, widthScale = 1.06f, travelSpeed = 0.034f
         ),
         VisualizerSongType.PULSE to TypeMotion(
-            speed = 1.24f,
-            amplitude = 1.02f,
-            minLength = 0.022f,
-            maxLength = 0.202f,
-            audioWeight = 1.04f,
-            reactiveGain = 1.10f,
-            widthScale = 0.96f,
-            tiltRadians = 0.032f,
-            swayRate = 0.20f,
-            rayCount = 31..35
+            speed = 1.12f, amplitude = 1.00f, minLength = 0.020f, maxLength = 0.224f,
+            audioWeight = 0.96f, reactiveGain = 1.10f, widthScale = 0.97f, travelSpeed = 0.068f
         ),
         VisualizerSongType.STORM to TypeMotion(
-            speed = 1.16f,
-            amplitude = 1.04f,
-            minLength = 0.022f,
-            maxLength = 0.202f,
-            audioWeight = 1.00f,
-            reactiveGain = 1.02f,
-            widthScale = 0.97f,
-            tiltRadians = 0.048f,
-            swayRate = 0.14f,
-            rayCount = 30..34
+            speed = 1.04f, amplitude = 0.98f, minLength = 0.018f, maxLength = 0.220f,
+            audioWeight = 0.94f, reactiveGain = 1.03f, widthScale = 0.98f, travelSpeed = 0.074f
         ),
         VisualizerSongType.BOUNCE to TypeMotion(
-            speed = 0.96f,
-            amplitude = 0.99f,
-            minLength = 0.025f,
-            maxLength = 0.196f,
-            audioWeight = 1.14f,
-            reactiveGain = 1.12f,
-            widthScale = 1.06f,
-            tiltRadians = 0.052f,
-            swayRate = 0.10f,
-            rayCount = 28..32
+            speed = 0.92f, amplitude = 0.96f, minLength = 0.022f, maxLength = 0.210f,
+            audioWeight = 1.10f, reactiveGain = 1.12f, widthScale = 1.04f, travelSpeed = 0.052f
         ),
         VisualizerSongType.GROOVE to TypeMotion(
-            speed = 0.82f,
-            amplitude = 0.93f,
-            minLength = 0.026f,
-            maxLength = 0.192f,
-            audioWeight = 0.95f,
-            reactiveGain = 0.96f,
-            widthScale = 1.00f,
-            tiltRadians = 0.094f,
-            swayRate = 0.16f,
-            rayCount = 27..31
+            speed = 0.78f, amplitude = 0.91f, minLength = 0.018f, maxLength = 0.194f,
+            audioWeight = 0.90f, reactiveGain = 0.96f, widthScale = 1.00f, travelSpeed = 0.046f
         ),
         VisualizerSongType.CINEMATIC to TypeMotion(
-            speed = 0.58f,
-            amplitude = 0.91f,
-            minLength = 0.027f,
-            maxLength = 0.188f,
-            audioWeight = 0.88f,
-            reactiveGain = 0.90f,
-            widthScale = 0.92f,
-            tiltRadians = 0.060f,
-            swayRate = 0.05f,
-            rayCount = 30..34
+            speed = 0.54f, amplitude = 0.90f, minLength = 0.016f, maxLength = 0.198f,
+            audioWeight = 0.84f, reactiveGain = 0.90f, widthScale = 0.94f, travelSpeed = 0.030f
         ),
         VisualizerSongType.SIGNATURE to TypeMotion(
-            speed = 0.90f,
-            amplitude = 0.96f,
-            minLength = 0.024f,
-            maxLength = 0.196f,
-            audioWeight = 1.00f,
-            reactiveGain = 1.00f,
-            widthScale = 1.00f,
-            tiltRadians = 0.060f,
-            swayRate = 0.11f,
-            rayCount = 29..33
+            speed = 0.88f, amplitude = 0.95f, minLength = 0.018f, maxLength = 0.214f,
+            audioWeight = 0.95f, reactiveGain = 1.00f, widthScale = 1.00f, travelSpeed = 0.056f
         )
     )
 
-    private val COLOR_SCHEMES = mapOf(
-        VisualizerSongType.SERENE to NeonColorScheme(
-            warm = 0xFFFFE6AC.toInt(),
-            shell = 0xFFE6E9BD.toInt(),
-            cool = 0xFF64E5C4.toInt(),
-            accent = 0xFFC5EFA8.toInt(),
-            discCenter = 0xFF0C2331.toInt(),
-            discEdge = 0xFF041018.toInt(),
-            warmAngleDegrees = -118f
+    private val SCHEMES = mapOf(
+        VisualizerCustomization.PRESET_VIOLET to PaletteScheme(
+            primary = 0xFF5546F2.toInt(), secondary = 0xFFF04FE0.toInt(),
+            highlight = 0xFFFF8AE6.toInt(), ring = 0xFF48D7FF.toInt(),
+            control = 0xFFFFC57A.toInt(), background = 0xFF080B22.toInt(),
+            backgroundDeep = 0xFF03040D.toInt(), warmAngleDegrees = -118f
         ),
-        VisualizerSongType.PULSE to NeonColorScheme(
-            warm = 0xFFFFE08E.toInt(),
-            shell = 0xFFC9F0B0.toInt(),
-            cool = 0xFF24E8D6.toInt(),
-            accent = 0xFF8CF5FF.toInt(),
-            discCenter = 0xFF071C2C.toInt(),
-            discEdge = 0xFF020912.toInt(),
-            warmAngleDegrees = -108f
+        VisualizerCustomization.PRESET_MAGENTA to PaletteScheme(
+            primary = 0xFF2E7BFF.toInt(), secondary = 0xFFFF3FA4.toInt(),
+            highlight = 0xFFFF7CC8.toInt(), ring = 0xFF53C8FF.toInt(),
+            control = 0xFFFF8BB8.toInt(), background = 0xFF090B24.toInt(),
+            backgroundDeep = 0xFF03040E.toInt(), warmAngleDegrees = -104f
         ),
-        VisualizerSongType.STORM to NeonColorScheme(
-            warm = 0xFFFFD58A.toInt(),
-            shell = 0xFFEDE8B1.toInt(),
-            cool = 0xFF5BF0B0.toInt(),
-            accent = 0xFFFFAE85.toInt(),
-            discCenter = 0xFF0B1D29.toInt(),
-            discEdge = 0xFF030B10.toInt(),
-            warmAngleDegrees = -105f
+        VisualizerCustomization.PRESET_GOLD to PaletteScheme(
+            primary = 0xFFB8894D.toInt(), secondary = 0xFFFFD28B.toInt(),
+            highlight = 0xFFFFE4A8.toInt(), ring = 0xFFF7D79E.toInt(),
+            control = 0xFFF4C77E.toInt(), background = 0xFF0B0D1C.toInt(),
+            backgroundDeep = 0xFF04050B.toInt(), warmAngleDegrees = -126f
         ),
-        VisualizerSongType.BOUNCE to NeonColorScheme(
-            warm = 0xFFFFDB86.toInt(),
-            shell = 0xFFDFE8A1.toInt(),
-            cool = 0xFF3FE5B9.toInt(),
-            accent = 0xFFC0F58A.toInt(),
-            discCenter = 0xFF0A1F29.toInt(),
-            discEdge = 0xFF030B10.toInt(),
-            warmAngleDegrees = -112f
+        VisualizerCustomization.PRESET_TEAL to PaletteScheme(
+            primary = 0xFF1DA9A0.toInt(), secondary = 0xFF70EBD1.toInt(),
+            highlight = 0xFF9CFFE8.toInt(), ring = 0xFF5BE6E0.toInt(),
+            control = 0xFF79F0DA.toInt(), background = 0xFF06141C.toInt(),
+            backgroundDeep = 0xFF02080D.toInt(), warmAngleDegrees = -111f
         ),
-        VisualizerSongType.GROOVE to NeonColorScheme(
-            warm = 0xFFFFD39F.toInt(),
-            shell = 0xFFF3E3BC.toInt(),
-            cool = 0xFF58E9CD.toInt(),
-            accent = 0xFFFFB4AE.toInt(),
-            discCenter = 0xFF0A1C2B.toInt(),
-            discEdge = 0xFF030B11.toInt(),
-            warmAngleDegrees = -116f
+        VisualizerCustomization.PRESET_AMBER to PaletteScheme(
+            primary = 0xFFD45A28.toInt(), secondary = 0xFFFFA24F.toInt(),
+            highlight = 0xFFFFCC85.toInt(), ring = 0xFFFFB565.toInt(),
+            control = 0xFFFFC46B.toInt(), background = 0xFF160B0C.toInt(),
+            backgroundDeep = 0xFF080304.toInt(), warmAngleDegrees = -129f
         ),
-        VisualizerSongType.CINEMATIC to NeonColorScheme(
-            warm = 0xFFFFF0BF.toInt(),
-            shell = 0xFFE3E9D7.toInt(),
-            cool = 0xFF7BE8D7.toInt(),
-            accent = 0xFFBDD6FF.toInt(),
-            discCenter = 0xFF0A1B2C.toInt(),
-            discEdge = 0xFF020A12.toInt(),
-            warmAngleDegrees = -120f
+        VisualizerCustomization.PRESET_ROSE to PaletteScheme(
+            primary = 0xFF9D53EB.toInt(), secondary = 0xFFFF6FAE.toInt(),
+            highlight = 0xFFFF9AD8.toInt(), ring = 0xFFE789FF.toInt(),
+            control = 0xFFFF8BB8.toInt(), background = 0xFF110A22.toInt(),
+            backgroundDeep = 0xFF06030E.toInt(), warmAngleDegrees = -114f
         ),
-        VisualizerSongType.SIGNATURE to NeonColorScheme(
-            warm = 0xFFFFE4A1.toInt(),
-            shell = 0xFFE4E7B5.toInt(),
-            cool = 0xFF45E6C2.toInt(),
-            accent = 0xFFE6F0A8.toInt(),
-            discCenter = 0xFF071826.toInt(),
-            discEdge = 0xFF020A11.toInt(),
-            warmAngleDegrees = -112f
+        VisualizerCustomization.PRESET_EMERALD to PaletteScheme(
+            primary = 0xFF149E77.toInt(), secondary = 0xFF67E0A0.toInt(),
+            highlight = 0xFFA9FFD3.toInt(), ring = 0xFF7BF4C0.toInt(),
+            control = 0xFF8AF0B8.toInt(), background = 0xFF061512.toInt(),
+            backgroundDeep = 0xFF020806.toInt(), warmAngleDegrees = -108f
+        ),
+        VisualizerCustomization.PRESET_ICE to PaletteScheme(
+            primary = 0xFF2D8FFF.toInt(), secondary = 0xFF5FE4FF.toInt(),
+            highlight = 0xFFC9F5FF.toInt(), ring = 0xFF79DBFF.toInt(),
+            control = 0xFFA0E8FF.toInt(), background = 0xFF071226.toInt(),
+            backgroundDeep = 0xFF030710.toInt(), warmAngleDegrees = -99f
         )
     )
 
@@ -371,28 +336,26 @@ object MusicVisualizerEngine {
 
         val type = classifySongType(genre, title, album)
         val motion = motionFor(type)
-        val rayCountRange = motion.rayCount
-        val rayCount = (
-            rayCountRange.first +
-                stableUnit(seed, 0, 20) * (rayCountRange.last - rayCountRange.first + 1)
-            ).toInt().coerceIn(rayCountRange.first, rayCountRange.last)
+        val rayCount = (MIN_BAR_COUNT + stableUnit(seed, 0, 20) * (MAX_BAR_COUNT - MIN_BAR_COUNT + 1))
+            .toInt()
+            .coerceIn(MIN_BAR_COUNT, MAX_BAR_COUNT)
         val crestInterval = 4 + (stableUnit(seed, 0, 16) * 3f).toInt().coerceIn(0, 2)
         val crestOffset = (stableUnit(seed, 0, 17) * crestInterval).toInt()
             .coerceIn(0, crestInterval - 1)
-        val scheme = COLOR_SCHEMES.getValue(type)
+        val scheme = SCHEMES.getValue(fallbackPreset(type, seed))
 
         return VisualizerProfile(
             seed = seed,
             songType = type,
-            amplitude = (motion.amplitude * (0.90f + stableUnit(seed, 0, 1) * 0.20f))
-                .coerceIn(0.65f, 1.15f),
-            speedMultiplier = (motion.speed * (0.86f + stableUnit(seed, 0, 2) * 0.28f))
-                .coerceIn(0.40f, 1.60f),
+            amplitude = (motion.amplitude * (0.92f + stableUnit(seed, 0, 1) * 0.16f))
+                .coerceIn(0.70f, 1.12f),
+            speedMultiplier = (motion.speed * (0.88f + stableUnit(seed, 0, 2) * 0.24f))
+                .coerceIn(0.44f, 1.60f),
             mainRayCount = rayCount,
             phaseOffsetRadians = stableUnit(seed, 0, 3) * TWO_PI,
             patternOffsetRadians = stableUnit(seed, 0, 4) * TWO_PI,
             warmAngleDegrees = scheme.warmAngleDegrees +
-                (stableUnit(seed, 0, 5) - 0.5f) * 18f,
+                (stableUnit(seed, 0, 5) - 0.5f) * 20f,
             accentRayOffset = crestOffset,
             accentRayInterval = crestInterval
         )
@@ -418,10 +381,17 @@ object MusicVisualizerEngine {
         )
     }
 
+    /** The clockwise angular position of the primary travelling energy lobe, in radians. */
+    fun travelAngleRadians(profile: VisualizerProfile, elapsedSeconds: Float): Float {
+        val motion = motionFor(profile.songType)
+        val time = elapsedSeconds.coerceAtLeast(0f) * profile.speedMultiplier
+        return (profile.patternOffsetRadians * 0.37f + TWO_PI * time * motion.travelSpeed)
+            .mod(TWO_PI)
+    }
+
     /**
-     * Computes one capsule for the current moment. [audioBands] holds bass, midrange and treble
-     * levels in `0..1`; when [isPlaying] is false the live-audio boost is silenced but the
-     * choreography pose is preserved so pausing never makes the ring collapse.
+     * Computes one radial bar for the current frame. Spectrum time is supplied separately from
+     * vinyl rotation by the caller, so pausing freezes the bars while the platter can ease down.
      */
     fun ray(
         profile: VisualizerProfile,
@@ -436,76 +406,56 @@ object MusicVisualizerEngine {
         val motion = motionFor(profile.songType)
         val normalizedIndex = Math.floorMod(index, count)
         val spacing = TWO_PI / count
-        val spacingJitter = (
-            stableUnit(profile.seed, normalizedIndex, 9) - 0.5f
-            ) * spacing * 0.40f
-        val angle = profile.patternOffsetRadians + spacing * normalizedIndex + spacingJitter
         val theta = normalizedIndex.toFloat() / count
+        val angle = profile.patternOffsetRadians + spacing * normalizedIndex
         val time = elapsedSeconds.coerceAtLeast(0f) * profile.speedMultiplier
         val movement = intensity.coerceIn(0f, 1f) * profile.amplitude
-        val crest = isAccentRay(profile, normalizedIndex)
-
-        val pattern = waveform(profile, normalizedIndex, count, theta, time)
+        val pattern = waveform(profile, theta, time)
+        val coherence = (
+            0.50f +
+                0.29f * sin(theta * TWO_PI * 3f + profile.phaseOffsetRadians) +
+                0.19f * sin(theta * TWO_PI * 7f + profile.seed * 0.017f)
+            ).coerceIn(0f, 1f)
         val dna = stableUnit(profile.seed, normalizedIndex, 5)
-        val audioShaped = normalizedAudio(audioBands, normalizedIndex, count)
-            ?.let { sqrt(it) } ?: 0f
-        val audioFactor = if (isPlaying) audioShaped * movement * motion.reactiveGain else 0f
+        val shape = (0.50f * pattern + 0.31f * coherence + 0.19f * dna).coerceIn(0f, 1f)
+        val sculpted = (0.08f + 0.92f * shape).pow(1.50f).coerceIn(0f, 1f)
 
-        val startJitter = (
-            stableUnit(profile.seed, normalizedIndex, 21) - 0.5f
-            ) * 2f * BAR_START_JITTER
-        var start = BAR_START_FRACTION +
-            startJitter +
-            (pattern - 0.5f) * 0.008f * movement +
-            audioFactor * 0.008f
-        start = start.coerceIn(
-            BAR_START_FRACTION - BAR_START_JITTER - 0.003f,
-            BAR_START_FRACTION + BAR_START_JITTER + 0.006f
-        )
+        val audio = frequencyAudio(audioBands, theta)
+            ?.let { sqrt(it) }
+            ?: 0f
+        val audioBoost = if (isPlaying) audio * movement * motion.reactiveGain else 0f
+        val beam = travellingBeam(profile, time, theta) *
+            (0.65f + 0.35f * intensity.coerceIn(0f, 1f))
+        val playingScale = if (isPlaying) 1f else 0.78f
 
-        val shape = (0.42f * dna + 0.58f * pattern * intensity.coerceIn(0f, 1f))
-            .coerceIn(0f, 1f)
-        val sculpted = (0.16f + 0.84f * shape.pow(0.90f)) * profile.amplitude
-        val audioBoost = audioFactor * motion.audioWeight * 0.060f
+        val startJitter = (stableUnit(profile.seed, normalizedIndex, 21) - 0.5f) *
+            2f * BAR_START_JITTER
+        val start = (SPECTRUM_START_FRACTION + startJitter)
+            .coerceIn(SPECTRUM_START_FRACTION - BAR_START_JITTER, SPECTRUM_START_FRACTION + BAR_START_JITTER)
+        val available = (BAR_END_LIMIT_FRACTION - start).coerceAtLeast(BAR_MIN_LENGTH_FRACTION)
+
+        val span = motion.maxLength - motion.minLength
         var length = motion.minLength +
-            (motion.maxLength - motion.minLength) * sculpted +
-            audioBoost
-        if (crest) length += (motion.maxLength - motion.minLength) * 0.05f
-        length = length.coerceAtLeast(BAR_MIN_LENGTH_FRACTION)
-        length = length.coerceAtMost((BAR_END_LIMIT_FRACTION - start).coerceAtLeast(BAR_MIN_LENGTH_FRACTION))
+            span * sculpted * profile.amplitude +
+            span * audioBoost * motion.audioWeight * 0.72f +
+            span * beam * profile.amplitude * 0.20f
+        if (isAccentRay(profile, normalizedIndex)) {
+            length += span * 0.035f
+        }
+        length = (length * playingScale)
+            .coerceIn(BAR_MIN_LENGTH_FRACTION, minOf(BAR_MAX_LENGTH_FRACTION, available))
 
         val energy = (
-            0.24f +
-                0.50f * pattern * intensity.coerceIn(0f, 1f) +
-                0.20f * dna +
-                0.18f * audioShaped * movement
+            0.20f +
+                0.42f * sculpted +
+                0.26f * beam +
+                0.32f * audioBoost
             ).coerceIn(0f, 1f)
         val widthMultiplier = (
-            0.83f + 0.25f * energy + if (crest) 0.07f else 0f
+            0.82f +
+                0.22f * energy +
+                if (isAccentRay(profile, normalizedIndex)) 0.035f else 0f
             ) * motion.widthScale
-
-        val tiltSway = sin(
-            TWO_PI * (theta + time * motion.swayRate) + profile.phaseOffsetRadians * 0.67f
-        )
-        val tiltRadians = tiltSway * motion.tiltRadians * (0.35f + 0.65f * intensity.coerceIn(0f, 1f)) *
-            profile.amplitude
-
-        var sparkGap = 0f
-        var sparkLength = 0f
-        val wantsSpark = crest &&
-            intensity > 0.2f &&
-            pattern > 0.56f &&
-            stableUnit(profile.seed, normalizedIndex, 23) > 0.34f
-        if (wantsSpark) {
-            val gap = 0.011f + 0.006f * stableUnit(profile.seed, normalizedIndex, 24)
-            val candidate = (0.007f + 0.014f * pattern) * profile.amplitude
-            val room = SPARK_END_LIMIT_FRACTION - start - length - gap
-            val fitted = minOf(candidate, room)
-            if (fitted >= 0.007f) {
-                sparkGap = gap
-                sparkLength = fitted
-            }
-        }
 
         return VisualizerRay(
             angleRadians = angle.toDouble(),
@@ -513,42 +463,75 @@ object MusicVisualizerEngine {
             lengthFraction = length,
             energy = energy,
             widthMultiplier = widthMultiplier,
-            tiltRadians = tiltRadians,
-            sparkGapFraction = sparkGap,
-            sparkLengthFraction = sparkLength
+            tiltRadians = 0f,
+            sparkGapFraction = 0f,
+            sparkLengthFraction = 0f
         )
     }
 
+    /** Default palette (no artwork). Kept as the convenient API used by older callers. */
     fun palette(
         profile: VisualizerProfile,
         artworkColor: Int? = null,
         artworkInfluence: Float = 1f
-    ): VisualizerPalette {
-        val scheme = COLOR_SCHEMES.getValue(profile.songType)
-        val tint = artworkColor
+    ): VisualizerPalette = paletteFromArtwork(
+        profile = profile,
+        artworkColors = artworkColor
             ?.takeIf { (it ushr 24) != 0 }
-            ?.let(::readableTint)
-        val strength = artworkInfluence.coerceIn(0f, 1f)
-        if (tint == null || strength <= 0f) {
-            return VisualizerPalette(
-                warm = scheme.warm,
-                shell = scheme.shell,
-                cool = scheme.cool,
-                accent = scheme.accent,
-                discCenter = scheme.discCenter,
-                discEdge = scheme.discEdge,
-                warmAngleDegrees = profile.warmAngleDegrees
-            )
+            ?.let { ArtworkColors(primary = it) },
+        customization = VisualizerCustomization(),
+        artworkInfluence = artworkInfluence
+    )
+
+    /**
+     * Resolves the final palette from the song profile, extracted artwork swatches and user
+     * overrides. [PRESET_AUTO] keeps the per-song artwork identity; named presets intentionally
+     * pin the palette; [PRESET_CUSTOM] layers the chosen channels over the song-aware result.
+     */
+    fun paletteFromArtwork(
+        profile: VisualizerProfile,
+        artworkColors: ArtworkColors? = null,
+        customization: VisualizerCustomization = VisualizerCustomization(),
+        artworkInfluence: Float = 1f
+    ): VisualizerPalette {
+        val safeCustomization = customization.sanitized()
+        val auto = autoPalette(profile, artworkColors, artworkInfluence)
+        return when (safeCustomization.preset) {
+            VisualizerCustomization.PRESET_AUTO -> auto
+            VisualizerCustomization.PRESET_CUSTOM -> applyCustomization(auto, safeCustomization)
+            else -> presetPalette(safeCustomization.preset, profile) ?: auto
         }
-        return VisualizerPalette(
-            warm = blendArgb(scheme.warm, tint, 0.04f * strength),
-            shell = blendArgb(scheme.shell, tint, 0.09f * strength),
-            cool = blendArgb(scheme.cool, tint, 0.06f * strength),
-            accent = blendArgb(scheme.accent, tint, 0.38f * strength),
-            discCenter = blendArgb(scheme.discCenter, tint, 0.06f * strength),
-            discEdge = scheme.discEdge,
-            warmAngleDegrees = profile.warmAngleDegrees
+    }
+
+    /** A named palette, independent of artwork. Returns null for auto/custom/unknown ids. */
+    fun presetPalette(
+        presetId: String,
+        profile: VisualizerProfile? = null
+    ): VisualizerPalette? {
+        val scheme = SCHEMES[presetId] ?: return null
+        return schemeToPalette(
+            scheme = scheme,
+            warmAngleDegrees = profile?.warmAngleDegrees ?: scheme.warmAngleDegrees
         )
+    }
+
+    /** The base palette the custom editor starts from when a channel has not been overridden. */
+    fun defaultPalette(): VisualizerPalette = schemeToPalette(
+        SCHEMES.getValue(VisualizerCustomization.PRESET_VIOLET),
+        SCHEMES.getValue(VisualizerCustomization.PRESET_VIOLET).warmAngleDegrees
+    )
+
+    /**
+     * Palette used by the settings studio for swatches and custom-channel defaults. For AUTO the
+     * actual widget still follows the current song; this preview simply uses the violet baseline.
+     */
+    fun previewPalette(customization: VisualizerCustomization): VisualizerPalette {
+        val safe = customization.sanitized()
+        return when (safe.preset) {
+            VisualizerCustomization.PRESET_AUTO -> defaultPalette()
+            VisualizerCustomization.PRESET_CUSTOM -> applyCustomization(defaultPalette(), safe)
+            else -> presetPalette(safe.preset) ?: defaultPalette()
+        }
     }
 
     fun interpolatePalette(
@@ -558,30 +541,29 @@ object MusicVisualizerEngine {
     ): VisualizerPalette {
         val amount = progress.coerceIn(0f, 1f)
         return VisualizerPalette(
-            warm = blendArgb(from.warm, to.warm, amount),
-            shell = blendArgb(from.shell, to.shell, amount),
-            cool = blendArgb(from.cool, to.cool, amount),
-            accent = blendArgb(from.accent, to.accent, amount),
-            discCenter = blendArgb(from.discCenter, to.discCenter, amount),
-            discEdge = blendArgb(from.discEdge, to.discEdge, amount),
+            primary = blendArgb(from.primary, to.primary, amount),
+            secondary = blendArgb(from.secondary, to.secondary, amount),
+            highlight = blendArgb(from.highlight, to.highlight, amount),
+            ring = blendArgb(from.ring, to.ring, amount),
+            control = blendArgb(from.control, to.control, amount),
+            background = blendArgb(from.background, to.background, amount),
+            backgroundDeep = blendArgb(from.backgroundDeep, to.backgroundDeep, amount),
+            text = blendArgb(from.text, to.text, amount),
+            ink = blendArgb(from.ink, to.ink, amount),
             warmAngleDegrees = from.warmAngleDegrees +
                 shortestDegrees(to.warmAngleDegrees, from.warmAngleDegrees) * amount
         )
     }
 
-    /**
-     * Samples the false-colour ring. The warm axis is the cream/gold focal point; the opposite
-     * side is mint/teal and the shoulder between them passes through a pale shell tone.
-     */
+    /** Samples the spectrum gradient. The highlight sits at the focus angle; primary opposite. */
     fun colorForAngle(palette: VisualizerPalette, angleRadians: Double): Int {
         val angleDegrees = Math.toDegrees(angleRadians).toFloat()
         val delta = shortestDegrees(angleDegrees, palette.warmAngleDegrees)
-        val warmWeight = (0.5 + 0.5 * cos(delta * DEGREES_TO_RADIANS)).toFloat()
-            .coerceIn(0f, 1f)
-        return if (warmWeight >= 0.55f) {
-            blendArgb(palette.shell, palette.warm, smoothStep((warmWeight - 0.55f) / 0.45f))
+        val focusWeight = (0.5f + 0.5f * cos(delta * DEGREES_TO_RADIANS)).coerceIn(0f, 1f)
+        return if (focusWeight >= 0.5f) {
+            blendArgb(palette.secondary, palette.highlight, smoothStep((focusWeight - 0.5f) * 2f))
         } else {
-            blendArgb(palette.cool, palette.shell, smoothStep(warmWeight / 0.55f))
+            blendArgb(palette.primary, palette.secondary, smoothStep(focusWeight * 2f))
         }
     }
 
@@ -613,7 +595,7 @@ object MusicVisualizerEngine {
     /** Slowly drifts the artwork-derived accent hue so automatic colour changes stay subtle. */
     fun evolveAccentColor(baseColor: Int, elapsedSeconds: Float): Int {
         val hsv = rgbToHsv(baseColor)
-        val hueDrift = sin(elapsedSeconds.coerceAtLeast(0f) * TWO_PI / 48f) * 10f
+        val hueDrift = sin(elapsedSeconds.coerceAtLeast(0f) * TWO_PI / 48f) * 8f
         hsv[0] = (hsv[0] + hueDrift + 360f) % 360f
         return hsvToArgb(hsv[0], hsv[1], hsv[2], (baseColor ushr 24) and 0xFF)
     }
@@ -629,6 +611,137 @@ object MusicVisualizerEngine {
             (r.coerceIn(0, 255) shl 16) or
             (g.coerceIn(0, 255) shl 8) or
             b.coerceIn(0, 255)
+    }
+
+    private fun autoPalette(
+        profile: VisualizerProfile,
+        artworkColors: ArtworkColors?,
+        artworkInfluence: Float
+    ): VisualizerPalette {
+        val base = schemeToPalette(
+            SCHEMES.getValue(fallbackPreset(profile.songType, profile.seed)),
+            profile.warmAngleDegrees
+        )
+        val strength = artworkInfluence.coerceIn(0f, 1f)
+        if (artworkColors == null || strength <= 0f) return base
+
+        val primaryTone = artworkTone(artworkColors.primary, 0.56f, 0.86f)
+        if (primaryTone == null) return base
+        val secondaryTone = artworkColors.secondary
+            ?.let { artworkTone(it, 0.54f, 0.84f) }
+            ?: rotateTone(primaryTone, 36f, 0.62f, 0.83f)
+        val highlightTone = artworkColors.accent
+            ?.let { artworkTone(it, 0.38f, 0.92f) }
+            ?: rotateTone(primaryTone, 158f, 0.42f, 0.95f)
+        val artworkBackground = artworkColors.background
+            ?.let { artworkBackgroundTone(it) }
+
+        val primary = blendArgb(base.primary, primaryTone, 0.78f * strength)
+        val secondary = blendArgb(base.secondary, secondaryTone, 0.72f * strength)
+        val highlight = blendArgb(base.highlight, highlightTone, 0.62f * strength)
+        val ring = blendArgb(
+            base.ring,
+            rotateTone(primaryTone, 168f, 0.55f, 0.92f),
+            0.55f * strength
+        )
+        val control = blendArgb(
+            base.control,
+            blendArgb(secondaryTone, highlightTone, 0.36f),
+            0.55f * strength
+        )
+        val background = blendArgb(
+            base.background,
+            artworkBackground ?: backgroundTone(primaryTone, deep = false),
+            0.65f * strength
+        )
+        val backgroundDeep = blendArgb(
+            base.backgroundDeep,
+            artworkBackground?.let { darkenTone(it, 0.62f) }
+                ?: backgroundTone(primaryTone, deep = true),
+            0.65f * strength
+        )
+        return VisualizerPalette(
+            primary = primary,
+            secondary = secondary,
+            highlight = highlight,
+            ring = ring,
+            control = control,
+            background = background,
+            backgroundDeep = backgroundDeep,
+            text = base.text,
+            ink = base.ink,
+            warmAngleDegrees = base.warmAngleDegrees
+        )
+    }
+
+    private fun applyCustomization(
+        base: VisualizerPalette,
+        customization: VisualizerCustomization
+    ): VisualizerPalette {
+        val background = customization.background ?: base.background
+        val backgroundDeep = customization.background?.let { darkenTone(it, 0.62f) }
+            ?: base.backgroundDeep
+        val text = customization.text ?: run {
+            if (luminance(background) > 0.55f) 0xFF171421.toInt() else base.text
+        }
+        return VisualizerPalette(
+            primary = customization.primary ?: base.primary,
+            secondary = customization.secondary ?: base.secondary,
+            highlight = customization.highlight ?: base.highlight,
+            ring = customization.ring ?: base.ring,
+            control = customization.control ?: base.control,
+            background = background,
+            backgroundDeep = backgroundDeep,
+            text = text,
+            ink = text,
+            warmAngleDegrees = base.warmAngleDegrees
+        )
+    }
+
+    private fun schemeToPalette(scheme: PaletteScheme, warmAngleDegrees: Float): VisualizerPalette =
+        VisualizerPalette(
+            primary = scheme.primary,
+            secondary = scheme.secondary,
+            highlight = scheme.highlight,
+            ring = scheme.ring,
+            control = scheme.control,
+            background = scheme.background,
+            backgroundDeep = scheme.backgroundDeep,
+            text = CREAM_TEXT,
+            ink = CREAM_TEXT,
+            warmAngleDegrees = warmAngleDegrees
+        )
+
+    private fun fallbackPreset(type: VisualizerSongType, seed: Int): String {
+        val options = when (type) {
+            VisualizerSongType.SERENE -> listOf(
+                VisualizerCustomization.PRESET_TEAL,
+                VisualizerCustomization.PRESET_EMERALD
+            )
+            VisualizerSongType.PULSE -> listOf(
+                VisualizerCustomization.PRESET_VIOLET,
+                VisualizerCustomization.PRESET_MAGENTA,
+                VisualizerCustomization.PRESET_ICE
+            )
+            VisualizerSongType.STORM -> listOf(
+                VisualizerCustomization.PRESET_AMBER,
+                VisualizerCustomization.PRESET_ROSE
+            )
+            VisualizerSongType.BOUNCE -> listOf(
+                VisualizerCustomization.PRESET_MAGENTA,
+                VisualizerCustomization.PRESET_AMBER
+            )
+            VisualizerSongType.GROOVE -> listOf(
+                VisualizerCustomization.PRESET_ROSE,
+                VisualizerCustomization.PRESET_GOLD
+            )
+            VisualizerSongType.CINEMATIC -> listOf(
+                VisualizerCustomization.PRESET_GOLD,
+                VisualizerCustomization.PRESET_ICE
+            )
+            VisualizerSongType.SIGNATURE -> SCHEMES.keys.toList()
+        }
+        return options[(stableUnit(seed, 0, 71) * options.size).toInt().coerceIn(0, options.size - 1)]
     }
 
     private fun songTypeForFamily(family: GenreFamily, energy: Double): VisualizerSongType =
@@ -647,76 +760,73 @@ object MusicVisualizerEngine {
             GenreFamily.WORLD -> VisualizerSongType.BOUNCE
         }
 
-    private fun motionFor(type: VisualizerSongType): TypeMotion =
-        TYPE_MOTION.getValue(type)
+    private fun motionFor(type: VisualizerSongType): TypeMotion = TYPE_MOTION.getValue(type)
 
-    private fun waveform(
-        profile: VisualizerProfile,
-        index: Int,
-        count: Int,
-        theta: Float,
-        time: Float
-    ): Float {
+    private fun waveform(profile: VisualizerProfile, theta: Float, time: Float): Float {
         val phase = profile.phaseOffsetRadians
         return when (profile.songType) {
             VisualizerSongType.SERENE -> {
-                val tide = sine01(theta - time * 0.11f + phase)
-                val ripple = sine01(theta * 2f + time * 0.055f + phase * 1.9f)
-                val focus = 0.5f + 0.5f * cos(TWO_PI * (theta - phase / TWO_PI - time * 0.035f))
-                (tide * 0.50f + ripple * 0.25f + focus * 0.25f).coerceIn(0f, 1f)
+                val tide = sine01(theta - time * 0.050f + phase)
+                val ripple = sine01(theta * 2f + time * 0.038f + phase * 1.9f)
+                val focus = 0.5f + 0.5f * cos(TWO_PI * (theta - phase / TWO_PI - time * 0.018f))
+                (tide * 0.48f + ripple * 0.28f + focus * 0.24f).coerceIn(0f, 1f)
             }
             VisualizerSongType.PULSE -> {
-                val beat = sine01(theta * 2f - time * 0.92f + phase).pow(0.80f)
-                val counter = sine01(theta * 3f + time * 0.43f + phase * 1.4f)
-                val stagger = if ((index + profile.accentRayOffset) % 2 == 0) 1f else 0.84f
-                ((beat * 0.74f + counter * 0.26f) * stagger).coerceIn(0f, 1f)
+                val pulse = sine01(theta * 2f - time * 0.135f + phase).pow(0.85f)
+                val counter = sine01(theta * 3f + time * 0.072f + phase * 1.4f)
+                (pulse * 0.68f + counter * 0.32f).coerceIn(0f, 1f)
             }
             VisualizerSongType.STORM -> {
-                val drive = sine01(theta * 3f - time * 0.96f + phase).pow(0.75f)
-                val jag = abs(sin(PI * (theta * 7f + time * 0.60f) + phase)).toFloat()
-                val stagger = if ((index + profile.accentRayOffset) % 2 == 0) 1f else 0.76f
-                ((drive * 0.68f + jag * 0.32f) * stagger).coerceIn(0f, 1f)
+                val drive = sine01(theta * 3f - time * 0.160f + phase).pow(0.78f)
+                val jag = abs(sin(PI.toFloat() * (theta * 7f + time * 0.10f) + phase))
+                (drive * 0.66f + jag * 0.34f).coerceIn(0f, 1f)
             }
             VisualizerSongType.BOUNCE -> {
-                val lowWave = sine01(theta - time * 0.22f + phase)
-                val syncopation = abs(sin(PI * (theta * 4f + time * 0.42f) + phase * 0.8f)).toFloat().pow(0.85f)
-                val kick = (0.5f + 0.5f * cos(TWO_PI * time * 0.62f + phase)).pow(1.6f)
-                val emphasis = when ((index + profile.accentRayOffset) % 4) {
-                    0 -> 1.12f
-                    2 -> 1.05f
-                    else -> 1f
-                }
-                ((lowWave * 0.42f + syncopation * 0.33f + kick * 0.25f) * emphasis)
-                    .coerceIn(0f, 1f)
+                val wave = sine01(theta - time * 0.090f + phase)
+                val syncopation = abs(sin(PI.toFloat() * (theta * 4f + time * 0.12f) + phase * 0.8f)).pow(0.9f)
+                val kick = (0.5f + 0.5f * cos(TWO_PI * time * 0.28f + phase)).pow(1.7f)
+                (wave * 0.40f + syncopation * 0.34f + kick * 0.26f).coerceIn(0f, 1f)
             }
             VisualizerSongType.GROOVE -> {
-                val sway = sine01(theta * 2f - time * 0.24f + phase)
-                val echo = sine01(theta + time * 0.17f + phase * 1.4f)
-                val lift = if ((index + profile.accentRayOffset) % 2 == 0) 1.07f else 0.92f
-                ((sway * 0.72f + echo * 0.28f) * lift).coerceIn(0f, 1f)
+                val sway = sine01(theta * 2f - time * 0.105f + phase)
+                val echo = sine01(theta + time * 0.076f + phase * 1.4f)
+                (sway * 0.70f + echo * 0.30f).coerceIn(0f, 1f)
             }
             VisualizerSongType.CINEMATIC -> {
-                val focusAngle = phase + TWO_PI * time * 0.035f
+                val focusAngle = phase + TWO_PI * time * 0.025f
                 val angle = TWO_PI * theta
                 val delta = wrapRadians(angle - focusAngle)
-                val bloom = exp(-((delta / 0.42f) * (delta / 0.42f)))
+                val bloom = exp(-((delta / 0.42f) * (delta / 0.42f))).toFloat()
                 val secondDelta = wrapRadians(delta - TWO_PI * 0.41f)
-                val secondBloom = exp(-((secondDelta / 0.34f) * (secondDelta / 0.34f)))
-                val roll = sine01(theta * 2f + time * 0.10f + phase * 0.6f)
-                (0.24f + bloom * 0.50f + secondBloom * 0.22f + roll * 0.16f).coerceIn(0f, 1f)
+                val secondBloom = exp(-((secondDelta / 0.34f) * (secondDelta / 0.34f))).toFloat()
+                val roll = sine01(theta * 2f + time * 0.055f + phase * 0.6f)
+                (0.20f + bloom * 0.50f + secondBloom * 0.22f + roll * 0.18f).coerceIn(0f, 1f)
             }
             VisualizerSongType.SIGNATURE -> {
-                val broad = sine01(theta - time * 0.24f + phase)
-                val shimmer = sine01(theta * 3f - time * 0.36f + phase * 1.7f)
-                val swell = sine01(theta * 2f + time * 0.14f + phase * 0.4f)
-                (broad * 0.52f + shimmer * 0.26f + swell * 0.22f).coerceIn(0f, 1f)
+                val broad = sine01(theta - time * 0.115f + phase)
+                val shimmer = sine01(theta * 3f - time * 0.165f + phase * 1.7f)
+                val swell = sine01(theta * 2f + time * 0.072f + phase * 0.4f)
+                (broad * 0.50f + shimmer * 0.28f + swell * 0.22f).coerceIn(0f, 1f)
             }
         }
     }
 
-    private fun normalizedAudio(audioBands: FloatArray?, index: Int, count: Int): Float? {
+    private fun travellingBeam(profile: VisualizerProfile, time: Float, theta: Float): Float {
+        val motion = motionFor(profile.songType)
+        val travelAngle = profile.patternOffsetRadians * 0.37f + TWO_PI * time * motion.travelSpeed
+        val angle = theta * TWO_PI
+        val delta = wrapRadians(angle - travelAngle)
+        val main = exp(-((delta / 0.34f) * (delta / 0.34f))).toFloat()
+        val secondDelta = wrapRadians(delta - 2.55f)
+        val secondary = exp(-((secondDelta / 0.20f) * (secondDelta / 0.20f))).toFloat() * 0.24f
+        return (main + secondary).coerceIn(0f, 1f)
+    }
+
+    /** Symmetric low→high frequency mapping: bass at the right seam, treble at the left. */
+    private fun frequencyAudio(audioBands: FloatArray?, theta: Float): Float? {
         val bands = audioBands?.takeIf { it.isNotEmpty() } ?: return null
-        val bandIndex = (index.toLong() * bands.size / count).toInt().coerceIn(0, bands.size - 1)
+        val frequencyPosition = 0.5f - 0.5f * cos(theta * TWO_PI)
+        val bandIndex = (frequencyPosition * bands.size).toInt().coerceIn(0, bands.size - 1)
         return bands[bandIndex].takeIf(Float::isFinite)?.coerceIn(0f, 1f)
     }
 
@@ -735,15 +845,61 @@ object MusicVisualizerEngine {
         return Regex(pattern).containsMatchIn(haystack)
     }
 
-    /** Lifts a dark artwork swatch into a readable neon tint without touching its hue. */
-    private fun readableTint(color: Int): Int {
-        val opaque = (color and 0x00FFFFFF) or 0xFF000000.toInt()
-        val hsv = rgbToHsv(opaque)
-        if (hsv[2] < 0.74f) {
-            hsv[2] = 0.74f + (hsv[2] / 0.74f).coerceIn(0f, 1f) * 0.24f
+    /** Lifts a usable artwork swatch into a luminous but not washed-out accent. */
+    private fun artworkTone(
+        color: Int,
+        minimumSaturation: Float,
+        maximumSaturation: Float
+    ): Int? {
+        if ((color ushr 24) == 0) return null
+        val hsv = rgbToHsv(color)
+        if (hsv[1] < 0.10f || hsv[2] < 0.07f) return null
+        val saturation = hsv[1].coerceIn(minimumSaturation, maximumSaturation)
+        val value = hsv[2].coerceIn(0.72f, 0.96f)
+        return hsvToArgb(hsv[0], saturation, value, 255)
+    }
+
+    private fun artworkBackgroundTone(color: Int): Int? {
+        if ((color ushr 24) == 0) return null
+        val hsv = rgbToHsv(color)
+        if (hsv[1] < 0.06f || hsv[2] < 0.03f) return null
+        return hsvToArgb(
+            hue = hsv[0],
+            saturation = hsv[1].coerceIn(0.24f, 0.56f),
+            value = hsv[2].coerceIn(0.055f, 0.13f),
+            alpha = 255
+        )
+    }
+
+    private fun rotateTone(
+        color: Int,
+        degrees: Float,
+        saturation: Float,
+        value: Float
+    ): Int {
+        val hsv = rgbToHsv(color)
+        return hsvToArgb(hsv[0] + degrees, saturation, value, 255)
+    }
+
+    private fun backgroundTone(color: Int, deep: Boolean): Int {
+        val hsv = rgbToHsv(color)
+        return if (deep) {
+            hsvToArgb(hsv[0], 0.48f, 0.045f, 255)
+        } else {
+            hsvToArgb(hsv[0], 0.42f, 0.085f, 255)
         }
-        if (hsv[1] > 0.72f) hsv[1] = 0.72f + (hsv[1] - 0.72f) * 0.25f
-        return hsvToArgb(hsv[0], hsv[1], hsv[2], 255)
+    }
+
+    private fun darkenTone(color: Int, factor: Float): Int {
+        val hsv = rgbToHsv(color)
+        return hsvToArgb(hsv[0], hsv[1].coerceAtLeast(0.20f), hsv[2] * factor, 255)
+    }
+
+    private fun luminance(color: Int): Float {
+        val r = ((color ushr 16) and 0xFF) / 255f
+        val g = ((color ushr 8) and 0xFF) / 255f
+        val b = (color and 0xFF) / 255f
+        return 0.2126f * r + 0.7152f * g + 0.0722f * b
     }
 
     private fun rgbToHsv(color: Int): FloatArray {
@@ -822,4 +978,6 @@ object MusicVisualizerEngine {
 
     private fun lerpAngle(start: Float, end: Float, amount: Float): Float =
         start + shortestDegrees(end, start) * DEGREES_TO_RADIANS * amount
+
+    private const val CREAM_TEXT = 0xFFF7EFE3.toInt()
 }

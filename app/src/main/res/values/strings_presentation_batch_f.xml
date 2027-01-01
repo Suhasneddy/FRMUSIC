@@ -147,12 +147,12 @@
     <string name="presentation_batch_f_exp_visual_quality">Visual Quality</string>
     <string name="presentation_batch_f_exp_album_art_resolution">Album Art Resolution</string>
     <string name="presentation_batch_f_exp_vinyl_visualizer">Vinyl visualizer</string>
-    <string name="presentation_batch_f_exp_visualizer_rotation_title">Rotate album artwork</string>
-    <string name="presentation_batch_f_exp_visualizer_rotation_subtitle">Slow clockwise rotation eases to a stop when playback pauses.</string>
+    <string name="presentation_batch_f_exp_visualizer_rotation_title">Rotate the vinyl</string>
+    <string name="presentation_batch_f_exp_visualizer_rotation_subtitle">The record turns clockwise at a steady pace and eases to a stop when playback pauses.</string>
     <string name="presentation_batch_f_exp_visualizer_rotation_period">Rotation period</string>
     <string name="presentation_batch_f_exp_visualizer_seconds_per_revolution">%1$d sec/revolution</string>
-    <string name="presentation_batch_f_exp_visualizer_rays_title">Neon capsule ring</string>
-    <string name="presentation_batch_f_exp_visualizer_rays_subtitle">Draws glowing cream-to-mint capsules whose motion adapts to the song type.</string>
+    <string name="presentation_batch_f_exp_visualizer_rays_title">Radial audio spectrum</string>
+    <string name="presentation_batch_f_exp_visualizer_rays_subtitle">Draws rounded bars around the record with a travelling energy wave and bass, mid and treble response.</string>
     <string name="presentation_batch_f_exp_visualizer_intensity">Movement intensity</string>
     <string name="presentation_batch_f_exp_visualizer_low">Low</string>
     <string name="presentation_batch_f_exp_visualizer_medium">Medium</string>
@@ -160,10 +160,10 @@
     <string name="presentation_batch_f_exp_visualizer_automatic_colors">Automatic color changes</string>
     <string name="presentation_batch_f_exp_visualizer_automatic_colors_subtitle">Slowly shifts the accent tint of the visualizer while it is moving.</string>
     <string name="presentation_batch_f_exp_visualizer_artwork_colors">Use album artwork colors</string>
-    <string name="presentation_batch_f_exp_visualizer_artwork_colors_subtitle">Tint the neon ring with the album-art palette instead of the player theme color in Now Playing.</string>
+    <string name="presentation_batch_f_exp_visualizer_artwork_colors_subtitle">Build each song&#8217;s spectrum, ring and glow palette from its artwork; turn this off to use the genre palette.</string>
     <string name="presentation_batch_f_exp_visualizer_battery_saving">Battery-saving mode</string>
     <string name="presentation_batch_f_exp_visualizer_battery_saving_subtitle">Pause visual motion while enabled. Animation otherwise runs only while Now Playing is visible.</string>
-    <string name="presentation_batch_f_exp_visualizer_widget_note">These motion settings affect Now Playing only. The home-screen widget uses the same neon ring and picks a choreography from the genre tag of the song, with a song-specific signature fallback for untagged tracks. Bass, mid and treble bands boost the matching capsule groups; when PCM analysis is unavailable the choreography still moves on its own.</string>
+    <string name="presentation_batch_f_exp_visualizer_widget_note">The circular home-screen widget uses the same design, palette, rotation period, spectrum intensity and battery-saving mode. Bass, mid and treble bands shape matching bar groups when PCM analysis is available; otherwise the song-specific choreography still animates. Widget motion is frame-updated at about 10 FPS while playback is active.</string>
     <string name="presentation_batch_f_exp_screen_title">Experimental</string>
     <string name="presentation_batch_f_album_art_quality_low_line">Low (256px) - Better performance</string>
     <string name="presentation_batch_f_album_art_quality_medium_line">Medium (512px) - Balanced</string>
@@ -249,4 +249,38 @@
         <item quantity="one">%d topic</item>
         <item quantity="other">%d topics</item>
     </plurals>
+
+    <!-- Signature Vinyl 4.0 colour studio -->
+    <string name="vinyl_studio_entry_title">Widget colors &amp; style</string>
+    <string name="vinyl_studio_entry_subtitle">Choose a palette, or customize the background, spectrum, ring, controls and text.</string>
+    <string name="vinyl_studio_title">Vinyl color studio</string>
+    <string name="vinyl_studio_presets">Palette preset</string>
+    <string name="vinyl_studio_custom_section">Custom colors</string>
+    <string name="vinyl_studio_custom_hint">In Custom mode, each channel overrides the color above it. Unset channels keep following the song palette.</string>
+    <string name="vinyl_studio_reset">Reset to song colors</string>
+    <string name="vinyl_studio_done">Done</string>
+    <string name="vinyl_studio_edit">Edit</string>
+    <string name="vinyl_studio_auto">Song artwork</string>
+    <string name="vinyl_studio_custom">Custom</string>
+    <string name="vinyl_studio_preset_violet">Violet Nebula</string>
+    <string name="vinyl_studio_preset_magenta">Magenta Pulse</string>
+    <string name="vinyl_studio_preset_gold">Golden Hour</string>
+    <string name="vinyl_studio_preset_teal">Teal Glass</string>
+    <string name="vinyl_studio_preset_amber">Amber Ember</string>
+    <string name="vinyl_studio_preset_rose">Rose Quartz</string>
+    <string name="vinyl_studio_preset_emerald">Emerald Mist</string>
+    <string name="vinyl_studio_preset_ice">Ice Cyan</string>
+    <string name="vinyl_studio_channel_background">Background</string>
+    <string name="vinyl_studio_channel_primary">Spectrum start</string>
+    <string name="vinyl_studio_channel_secondary">Spectrum mid</string>
+    <string name="vinyl_studio_channel_highlight">Spectrum highlight</string>
+    <string name="vinyl_studio_channel_ring">Outer ring</string>
+    <string name="vinyl_studio_channel_control">Play button</string>
+    <string name="vinyl_studio_channel_text">Title &amp; lyrics text</string>
+    <string name="vinyl_studio_color_title">Choose %1$s</string>
+    <string name="vinyl_studio_red">Red</string>
+    <string name="vinyl_studio_green">Green</string>
+    <string name="vinyl_studio_blue">Blue</string>
+    <string name="vinyl_studio_apply">Apply</string>
+    <string name="vinyl_studio_cancel">Cancel</string>
 </resources>

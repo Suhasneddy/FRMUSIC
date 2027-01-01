@@ -11,6 +11,7 @@ import android.graphics.Shader
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import com.unshoo.pixelmusic.data.visualizer.ArtworkColors
 import com.unshoo.pixelmusic.data.visualizer.MusicVisualizerEngine
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,18 +52,25 @@ class NeonVisualizerPreviewTest {
                 album = "Preview Album",
                 genre = case.genre
             )
-            val bitmap = NeonRadialRenderer.render(
+            val bitmap = SignatureVinylRenderer.render(
                 profile = profile,
                 isPlaying = true,
                 hasTrack = true,
-                accentColor = 0xFF8E78D8.toInt(),
                 elapsedSeconds = 1.6f + index * 0.37f,
+                spectrumElapsedSeconds = 1.6f + index * 0.37f,
+                artworkRotationDegrees = index * 27f,
                 audioBands = floatArrayOf(0.24f, 0.17f, 0.11f),
+                artworkColors = ArtworkColors(
+                    primary = 0xFF8E78D8.toInt(),
+                    secondary = 0xFF5BC0EB.toInt(),
+                    accent = 0xFFFFC857.toInt(),
+                    background = 0xFF0D1026.toInt()
+                ),
                 artworkOverride = artwork
             )
             save(bitmap, File(outputDirectory, "${case.fileName}.png"))
-            assertThat(bitmap.width).isEqualTo(NeonRadialRenderer.BITMAP_SIZE)
-            assertThat(bitmap.height).isEqualTo(NeonRadialRenderer.BITMAP_SIZE)
+            assertThat(bitmap.width).isEqualTo(SignatureVinylRenderer.BITMAP_SIZE)
+            assertThat(bitmap.height).isEqualTo(SignatureVinylRenderer.BITMAP_SIZE)
             assertThat(bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)).isNotEqualTo(Color.TRANSPARENT)
         }
 
@@ -74,20 +82,27 @@ class NeonVisualizerPreviewTest {
         )
         val animationFrameCount = 24
         for (frame in 0 until animationFrameCount) {
-            val bitmap = NeonRadialRenderer.render(
+            val bitmap = SignatureVinylRenderer.render(
                 profile = pulseProfile,
                 isPlaying = true,
                 hasTrack = true,
-                accentColor = 0xFF8E78D8.toInt(),
                 // The widget loop renders at 100 ms; capture at the same cadence.
                 elapsedSeconds = frame * 0.10f,
+                spectrumElapsedSeconds = frame * 0.10f,
+                artworkRotationDegrees = frame * 1.8f,
                 audioBands = floatArrayOf(0.18f, 0.12f, 0.09f),
+                artworkColors = ArtworkColors(
+                    primary = 0xFF8E78D8.toInt(),
+                    secondary = 0xFF5BC0EB.toInt(),
+                    accent = 0xFFFFC857.toInt(),
+                    background = 0xFF0D1026.toInt()
+                ),
                 artworkOverride = artwork
             )
             save(bitmap, File(outputDirectory, "frame-${frame.toString().padStart(2, '0')}.png"))
         }
 
-        val transitions = NeonRadialRenderer.render(
+        val transitions = SignatureVinylRenderer.render(
             profile = MusicVisualizerEngine.createProfile(
                 trackIdentifier = "preview-next",
                 artist = "Preview Artist",
@@ -96,9 +111,16 @@ class NeonVisualizerPreviewTest {
             ),
             isPlaying = true,
             hasTrack = true,
-            accentColor = 0xFF8E78D8.toInt(),
             elapsedSeconds = 1.6f,
+            spectrumElapsedSeconds = 1.6f,
+            artworkRotationDegrees = 160f,
             audioBands = floatArrayOf(0.2f, 0.14f, 0.09f),
+            artworkColors = ArtworkColors(
+                primary = 0xFF8E78D8.toInt(),
+                secondary = 0xFF5BC0EB.toInt(),
+                accent = 0xFFFFC857.toInt(),
+                background = 0xFF0D1026.toInt()
+            ),
             previousProfile = MusicVisualizerEngine.createProfile(
                 trackIdentifier = "preview-ambient-source",
                 artist = "Preview Artist",
