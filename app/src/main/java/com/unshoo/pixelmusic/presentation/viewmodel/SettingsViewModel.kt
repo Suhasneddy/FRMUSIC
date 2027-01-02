@@ -30,6 +30,8 @@ import com.unshoo.pixelmusic.data.preferences.FullPlayerLoadingTweaks
 import com.unshoo.pixelmusic.data.preferences.VisualizerSettings
 import com.unshoo.pixelmusic.data.model.VisualizerColorChannel
 import com.unshoo.pixelmusic.data.model.VisualizerCustomization
+import com.unshoo.pixelmusic.data.model.GestureVolumeSensitivity
+import com.unshoo.pixelmusic.data.model.GestureVolumeSettings
 import com.unshoo.pixelmusic.data.visualizer.MusicVisualizerEngine
 import com.unshoo.pixelmusic.ui.glancewidget.WidgetUpdateReceiver
 import com.unshoo.pixelmusic.data.preferences.ThemePreferencesRepository
@@ -95,6 +97,7 @@ data class SettingsUiState(
     val showPlayerFileInfo: Boolean = true,
     val albumArtQuality: AlbumArtQuality = AlbumArtQuality.MEDIUM,
     val visualizerSettings: VisualizerSettings = VisualizerSettings(),
+    val gestureVolumeSettings: GestureVolumeSettings = GestureVolumeSettings(),
     val albumArtCacheLimitMb: Int = 200,
     val tapBackgroundClosesPlayer: Boolean = false,
     val hapticsEnabled: Boolean = true,
@@ -248,6 +251,12 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             userPreferencesRepository.visualizerSettingsFlow.collect { settings ->
                 _uiState.update { it.copy(visualizerSettings = settings) }
+            }
+        }
+
+        viewModelScope.launch {
+            userPreferencesRepository.gestureVolumeSettingsFlow.collect { settings ->
+                _uiState.update { it.copy(gestureVolumeSettings = settings) }
             }
         }
     }
@@ -564,6 +573,29 @@ class SettingsViewModel @Inject constructor(
                 )
             )
         }
+
+    fun setGestureVolumeEnabled(enabled: Boolean) =
+        updateGestureVolumeSettings { it.copy(enabled = enabled) }
+
+    fun setGestureVolumeSensitivity(sensitivity: GestureVolumeSensitivity) =
+        updateGestureVolumeSettings { it.copy(sensitivity = sensitivity) }
+
+    fun setGestureVolumeFullArcAdjustment(percent: Int) =
+        updateGestureVolumeSettings { it.copy(fullArcAdjustmentPercent = percent) }
+
+    fun setGestureVolumeHapticsEnabled(enabled: Boolean) =
+        updateGestureVolumeSettings { it.copy(hapticsEnabled = enabled) }
+
+    fun setGestureVolumeIndicatorEnabled(enabled: Boolean) =
+        updateGestureVolumeSettings { it.copy(indicatorEnabled = enabled) }
+
+    private fun updateGestureVolumeSettings(
+        transform: (GestureVolumeSettings) -> GestureVolumeSettings
+    ) {
+        viewModelScope.launch {
+            userPreferencesRepository.updateGestureVolumeSettings(transform)
+        }
+    }
 
     private fun updateVisualizerSettings(transform: (VisualizerSettings) -> VisualizerSettings) {
         viewModelScope.launch {

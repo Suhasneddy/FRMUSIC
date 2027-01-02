@@ -164,6 +164,19 @@ fun VinylVisualizerArtwork(
         else CoilSize(albumArtQuality.maxSize, albumArtQuality.maxSize)
     }
     val paletteSettings = visualizePaletteSettings(settings)
+    val volumeArcPalette = remember(
+        profile,
+        artworkColors,
+        settings.customization,
+        settings.artworkColorsEnabled
+    ) {
+        MusicVisualizerEngine.paletteFromArtwork(
+            profile = profile,
+            artworkColors = artworkColors,
+            customization = settings.customization,
+            artworkInfluence = if (settings.artworkColorsEnabled) 1f else 0f
+        )
+    }
 
     BoxWithConstraints(modifier = modifier) {
         val side = minOf(maxWidth, maxHeight)
@@ -266,6 +279,12 @@ fun VinylVisualizerArtwork(
                 drawTurntableTonearm(palette)
                 drawTurntableHardware(palette)
             }
+
+            ArcVolumeGestureOverlay(
+                modifier = Modifier.fillMaxSize(),
+                palette = volumeArcPalette,
+                enabled = isVisuallyExpanded
+            )
         }
     }
 }

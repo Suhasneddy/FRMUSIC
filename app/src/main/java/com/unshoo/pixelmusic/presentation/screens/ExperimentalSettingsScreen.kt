@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.outlined.LinearScale
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Style
@@ -74,6 +75,7 @@ import androidx.navigation.NavController
 import com.unshoo.pixelmusic.presentation.components.CollapsibleCommonTopBar
 import com.unshoo.pixelmusic.presentation.components.MiniPlayerHeight
 import com.unshoo.pixelmusic.presentation.components.VisualizerColorStudioDialog
+import com.unshoo.pixelmusic.presentation.components.GestureVolumeControlSection
 import com.unshoo.pixelmusic.presentation.viewmodel.PlayerViewModel
 import com.unshoo.pixelmusic.presentation.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
@@ -939,6 +941,28 @@ fun ExperimentalSettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+            }
+
+            item(key = "gesture_volume_section") {
+                SettingsSection(
+                    title = stringResource(R.string.gesture_volume_section_title),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                ) {
+                    GestureVolumeControlSection(
+                        settings = uiState.gestureVolumeSettings,
+                        onEnabledChange = settingsViewModel::setGestureVolumeEnabled,
+                        onSensitivityChange = settingsViewModel::setGestureVolumeSensitivity,
+                        onFullArcAdjustmentChange = settingsViewModel::setGestureVolumeFullArcAdjustment,
+                        onHapticsChange = settingsViewModel::setGestureVolumeHapticsEnabled,
+                        onIndicatorChange = settingsViewModel::setGestureVolumeIndicatorEnabled
+                    )
                 }
             }
 

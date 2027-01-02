@@ -32,15 +32,17 @@ Download the universal debug APK for the redesigned FRMUSIC app (supports arm64 
 
 On Android, enable installation from your browser or file manager if prompted.
 
-### Signature Vinyl 4.0 widget
+### Signature Vinyl 4.0 widget + Arc Volume
 
 This build replaces the circular widget with a spinning, grooved FRMUSIC turntable: a 56–64 bar radial spectrum, a stationary tonearm and outer ring, and upright metadata/controls. Each song gets a deterministic animation profile and an artwork-derived palette; Settings → Vinyl visualizer → **Widget colors & style** adds eight presets plus seven editable color channels.
 
+New in v4.6: trace the upper arc of the turntable in Now Playing to adjust media volume progressively — left to right increases, right to left decreases, with a themed arc highlight, live percentage, speaker icon and optional haptics. On the home-screen widget, tap the top of the vinyl ring to open the same arc dial. Compact widgets now keep Previous/Play-Pause/Next even when song text is hidden. Tune or disable the gesture in Settings → **Gesture Volume Control**.
+
 ![Signature Vinyl 4.0 widget preview](docs/widget-preview-signature-vinyl.png)
 
-Implementation details, emulator evidence and the remaining physical-device checklist are in [docs/QUALITY_AUDIT_V4.md](docs/QUALITY_AUDIT_V4.md) and [docs/VISUALIZER.md](docs/VISUALIZER.md).
+Implementation details, emulator evidence and the physical-device checklist are in [docs/ARC_VOLUME_CONTROL.md](docs/ARC_VOLUME_CONTROL.md), [docs/QUALITY_AUDIT_V4.md](docs/QUALITY_AUDIT_V4.md) and [docs/VISUALIZER.md](docs/VISUALIZER.md).
 
-**Download for your phone:** [FRMUSIC v4.5 Signature Vinyl — debug test release](https://github.com/Suhasneddy/FRMUSIC/releases/tag/signature-vinyl-4.5) · [arm64-v8a APK for Motorola Edge 50 Fusion](https://github.com/Suhasneddy/FRMUSIC/releases/download/signature-vinyl-4.5/FRMUSIC-v4.5-signature-vinyl-arm64-v8a-debug.apk) · [universal APK](https://github.com/Suhasneddy/FRMUSIC/releases/download/signature-vinyl-4.5/FRMUSIC-v4.5-signature-vinyl-universal-debug.apk)
+**Download for your phone:** [FRMUSIC v4.6 Arc Volume — debug test release](https://github.com/Suhasneddy/FRMUSIC/releases/tag/signature-vinyl-4.6-arc-volume) · [arm64-v8a APK for Motorola Edge 50 Fusion](https://github.com/Suhasneddy/FRMUSIC/releases/download/signature-vinyl-4.6-arc-volume/FRMUSIC-v4.6-signature-vinyl-arm64-v8a-debug.apk) · [universal APK](https://github.com/Suhasneddy/FRMUSIC/releases/download/signature-vinyl-4.6-arc-volume/FRMUSIC-v4.6-signature-vinyl-universal-debug.apk)
 
 This is a pre-release debug build (`com.unshoo.pixelmusic.debug`) so it can install alongside the stable app. Emulator verification used the universal build; Motorola physical verification is still pending.
 

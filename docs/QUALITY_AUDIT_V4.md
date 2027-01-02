@@ -2,6 +2,8 @@
 
 _Last updated: 2026-01-02 (Asia/Calcutta). Scope: the circular home-screen widget, the shared visualizer engine, the Now Playing foreground visualizer, user color customization and the playback paths those features touch._
 
+> v4.6 follow-up: the Arc Swipe Volume Control, its widget entry point, and the compact-widget Previous/Next fix are documented in [ARC_VOLUME_CONTROL.md](ARC_VOLUME_CONTROL.md). The physical Motorola test remains outstanding there as well.
+
 ## Status at a glance
 
 | Area | Status |

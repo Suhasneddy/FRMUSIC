@@ -283,4 +283,29 @@
     <string name="vinyl_studio_blue">Blue</string>
     <string name="vinyl_studio_apply">Apply</string>
     <string name="vinyl_studio_cancel">Cancel</string>
+
+    <!-- Arc volume gesture -->
+    <string name="gesture_volume_section_title">Gesture Volume Control</string>
+    <string name="gesture_volume_enable_title">Arc volume gesture</string>
+    <string name="gesture_volume_enable_subtitle">Trace the upper arc of the turntable to change media volume. Turn off to use only the normal volume keys and buttons.</string>
+    <string name="gesture_volume_sensitivity_title">Gesture sensitivity</string>
+    <string name="gesture_volume_sensitivity_subtitle">Changes how quickly short arcs respond. A full arc always applies the configured full-arc amount.</string>
+    <string name="gesture_volume_low">Low</string>
+    <string name="gesture_volume_medium">Medium</string>
+    <string name="gesture_volume_high">High</string>
+    <string name="gesture_volume_full_arc_title">Volume change per full arc</string>
+    <string name="gesture_volume_full_arc_value">%1$d%%</string>
+    <string name="gesture_volume_full_arc_subtitle">A full 180° sweep along the upper arc changes volume by this many percentage points.</string>
+    <string name="gesture_volume_haptics_title">Haptic feedback</string>
+    <string name="gesture_volume_haptics_subtitle">Subtle ticks when the gesture is recognised, volume moves by meaningful steps, or it reaches a limit.</string>
+    <string name="gesture_volume_indicator_title">Volume progress indicator</string>
+    <string name="gesture_volume_indicator_subtitle">Show the upper-arc highlight, speaker icon and percentage while adjusting.</string>
+    <string name="gesture_volume_widget_note">Now Playing: trace the upper arc of the turntable. Home-screen widget: tap the top of the vinyl ring to open a compact volume dial, because AppWidget hosts cannot receive continuous arc drag gestures. Both surfaces and the Equalizer share the system media volume.</string>
+    <string name="arc_volume_percent">Volume %1$d%%</string>
+    <string name="arc_volume_gesture_hint">Slide around the top arc</string>
+    <string name="arc_volume_dismiss_hint">Tap outside or press Back to close</string>
+    <string name="arc_volume_increase">Increase volume</string>
+    <string name="arc_volume_decrease">Decrease volume</string>
+    <string name="arc_volume_static_label">Volume control</string>
+    <string name="arc_volume_widget_entry_desc">Open volume dial</string>
 </resources>

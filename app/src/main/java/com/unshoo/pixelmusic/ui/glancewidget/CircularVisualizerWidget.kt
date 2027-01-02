@@ -54,6 +54,7 @@ import com.unshoo.pixelmusic.data.model.VisualizerCustomization
 import com.unshoo.pixelmusic.data.visualizer.MusicVisualizerEngine
 import com.unshoo.pixelmusic.data.visualizer.VisualizerPalette
 import com.unshoo.pixelmusic.data.visualizer.VisualizerProfile
+import com.unshoo.pixelmusic.presentation.volume.ArcVolumeActivity
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
@@ -252,8 +253,13 @@ private fun CircularVisualizerContent(
 
     val openAppAction = actionStartActivity<MainActivity>()
     val tapAction = openAppAction
-    val expandedLayout = circleSize >= 260.dp
-    val expandedControls = expandedLayout && hasTrack
+    val expandedLayout = widgetShowsSongText(circleSize.value)
+    val showThreeControls = widgetShowsThreeControls(circleSize.value, hasTrack)
+    val volumeAction = remember(uiPalette) {
+        androidx.glance.appwidget.action.actionStartActivity(
+            ArcVolumeActivity.createIntent(context, uiPalette)
+        )
+    }
     val titleSp = (circleSize.value * 0.030f).coerceIn(8f, 14f).sp
     val artistSp = (circleSize.value * 0.019f).coerceIn(6f, 9.5f).sp
     val titleTextColor = Color(uiPalette.text)
@@ -290,7 +296,26 @@ private fun CircularVisualizerContent(
                 contentScale = ContentScale.Fit
             )
 
-            if (hasTrack && title.isNotBlank()) {
+            // Glance/RemoteViews cannot receive a continuous upper-arc drag. Tapping the top of
+            // the vinyl ring therefore opens a lightweight in-app arc dial for the same gesture.
+            Box(
+                modifier = GlanceModifier
+                    .fillMaxSize()
+                    .padding(top = circleSize * 0.035f),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Image(
+                    provider = ImageProvider(R.drawable.widget_volume_touch_target),
+                    contentDescription = context.getString(R.string.arc_volume_widget_entry_desc),
+                    modifier = GlanceModifier
+                        .width(circleSize * 0.62f)
+                        .height(circleSize * 0.26f)
+                        .clickable(volumeAction),
+                    contentScale = ContentScale.Fit
+                )
+            }
+
+            if (expandedLayout && hasTrack && title.isNotBlank()) {
                 Column(
                     modifier = GlanceModifier
                         .width(titleWidth)
@@ -307,7 +332,7 @@ private fun CircularVisualizerContent(
                             textAlign = TextAlign.Center
                         )
                     )
-                    if (expandedLayout && artist.isNotBlank()) {
+                    if (artist.isNotBlank()) {
                         Text(
                             text = artist,
                             maxLines = 1,
@@ -324,13 +349,19 @@ private fun CircularVisualizerContent(
             Box(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .padding(top = circleSize * if (expandedControls) 0.666f else 0.660f),
+                    .padding(
+                        top = circleSize * when {
+                            expandedLayout -> 0.666f
+                            showThreeControls -> 0.602f
+                            else -> 0.660f
+                        }
+                    ),
                 contentAlignment = Alignment.TopCenter
             ) {
-                if (expandedControls && hasTrack) {
-                    val touchSize = circleSize * 0.120f
-                    val visualSize = touchSize * 0.84f
-                    val iconSize = visualSize * 0.50f
+                if (showThreeControls) {
+                    val touchSize = circleSize * if (expandedLayout) 0.120f else 0.155f
+                    val visualSize = touchSize * if (expandedLayout) 0.84f else 0.74f
+                    val iconSize = visualSize * if (expandedLayout) 0.50f else 0.52f
                     val gap = circleSize * 0.005f
                     val playColor = Color(uiPalette.control)
                     val playIcon = Color(uiPalette.backgroundDeep)
@@ -545,3 +576,10 @@ internal fun maxTitleChars(widthDp: Float, fontSp: Float, minimum: Int = 10): In
     if (widthDp <= 0f || fontSp <= 0f) return minimum
     return (widthDp / (fontSp * 0.56f)).toInt().coerceAtLeast(minimum)
 }
+
+/** Previous/Next are always present once the widget has enough room, even in compact mode. */
+internal fun widgetShowsThreeControls(circleSizeDp: Float, hasTrack: Boolean): Boolean =
+    hasTrack && circleSizeDp >= 150f
+
+/** Song text only appears when the expanded composition has vertical room for it. */
+internal fun widgetShowsSongText(circleSizeDp: Float): Boolean = circleSizeDp >= 260f

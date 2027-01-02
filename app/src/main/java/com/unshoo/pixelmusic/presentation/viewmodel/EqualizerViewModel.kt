@@ -1,4 +1,4 @@
-﻿package com.unshoo.pixelmusic.presentation.viewmodel
+package com.unshoo.pixelmusic.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -6,6 +6,7 @@ import com.unshoo.pixelmusic.data.equalizer.EqualizerManager
 import com.unshoo.pixelmusic.data.equalizer.EqualizerPreset
 import com.unshoo.pixelmusic.data.preferences.EqualizerPreferencesRepository
 import com.unshoo.pixelmusic.data.preferences.UserPreferencesRepository
+import com.unshoo.pixelmusic.data.service.MediaVolumeController
 import com.unshoo.pixelmusic.data.service.player.DualPlayerEngine
 import com.unshoo.pixelmusic.di.AppScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,7 +24,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
-import kotlin.math.roundToInt
 import kotlinx.serialization.json.Json
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -68,7 +68,7 @@ class EqualizerViewModel @Inject constructor(
     private val equalizerPreferencesRepository: EqualizerPreferencesRepository,
     private val dualPlayerEngine: DualPlayerEngine,
     @param:AppScope private val appScope: CoroutineScope,
-    @param:dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context
+    private val mediaVolumeController: MediaVolumeController
 ) : ViewModel() {
     
     companion object {
@@ -77,13 +77,10 @@ class EqualizerViewModel @Inject constructor(
         private val json = Json { ignoreUnknownKeys = true }
     }
 
-    private val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
-    
     private val _uiState = MutableStateFlow(EqualizerUiState())
     val uiState: StateFlow<EqualizerUiState> = _uiState.asStateFlow()
 
-    private val _systemVolume = MutableStateFlow(0f)
-    val systemVolume: StateFlow<Float> = _systemVolume.asStateFlow()
+    val systemVolume: StateFlow<Float> = mediaVolumeController.volume
 
     private var persistBandLevelsJob: Job? = null
     private var persistBassBoostJob: Job? = null
@@ -93,30 +90,11 @@ class EqualizerViewModel @Inject constructor(
     init {
         initializeEqualizer()
         observeEqualizerState()
-        loadSystemVolume()
-    }
-    
-    private fun loadSystemVolume() {
-        try {
-            val current = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
-            val max = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
-            _systemVolume.value = if (max > 0) current.toFloat() / max.toFloat() else 0.5f
-        } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Failed to load system volume")
-        }
+        mediaVolumeController.refresh()
     }
 
     fun setSystemVolume(percent: Float) {
-        viewModelScope.launch {
-            try {
-                val max = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
-                val target = (percent * max).roundToInt().coerceIn(0, max)
-                audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, target, 0)
-                _systemVolume.value = percent
-            } catch (e: Exception) {
-                Timber.tag(TAG).e(e, "Failed to set system volume")
-            }
-        }
+        mediaVolumeController.setVolume(percent)
     }
     
     private fun initializeEqualizer() {

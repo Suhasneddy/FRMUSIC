@@ -50,6 +50,19 @@ class CircularWidgetVisualizerTest {
     }
 
     @Test
+    fun `compact widget keeps all three controls even when song text is hidden`() {
+        // The reported Motorola placement was roughly a 175 dp circle.
+        assertTrue(widgetShowsThreeControls(circleSizeDp = 175f, hasTrack = true))
+        assertTrue(widgetShowsThreeControls(circleSizeDp = 150f, hasTrack = true))
+        assertFalse(widgetShowsThreeControls(circleSizeDp = 175f, hasTrack = false))
+        assertFalse(widgetShowsThreeControls(circleSizeDp = 149f, hasTrack = true))
+
+        assertFalse(widgetShowsSongText(circleSizeDp = 175f))
+        assertTrue(widgetShowsSongText(circleSizeDp = 260f))
+        assertFalse(widgetShowsSongText(circleSizeDp = 259f))
+    }
+
+    @Test
     fun `waveform is deterministic for track and changes when track changes`() {
         val firstTrack = (0 until 20).map {
             circularWidgetBarLength(profileSeed = 42, index = it, isPlaying = true, positionMs = 0L)

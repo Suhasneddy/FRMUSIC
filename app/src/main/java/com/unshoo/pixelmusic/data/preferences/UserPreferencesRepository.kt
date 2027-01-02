@@ -22,6 +22,8 @@ import com.unshoo.pixelmusic.data.model.LyricsSourcePreference
 import com.unshoo.pixelmusic.data.model.AudioOutputMode
 import com.unshoo.pixelmusic.data.model.TransitionSettings
 import com.unshoo.pixelmusic.data.model.VisualizerCustomization
+import com.unshoo.pixelmusic.data.model.GestureVolumeSensitivity
+import com.unshoo.pixelmusic.data.model.GestureVolumeSettings
 import com.unshoo.pixelmusic.data.equalizer.EqualizerPreset
 import com.unshoo.pixelmusic.data.model.StorageFilter
 import javax.inject.Inject
@@ -179,6 +181,11 @@ constructor(
         val VISUALIZER_ARTWORK_COLORS_ENABLED = booleanPreferencesKey("visualizer_artwork_colors_enabled")
         val VISUALIZER_BATTERY_SAVING_MODE = booleanPreferencesKey("visualizer_battery_saving_mode")
         val VISUALIZER_CUSTOMIZATION_JSON = stringPreferencesKey("visualizer_customization_v1")
+        val GESTURE_VOLUME_ENABLED = booleanPreferencesKey("gesture_volume_enabled")
+        val GESTURE_VOLUME_SENSITIVITY = stringPreferencesKey("gesture_volume_sensitivity")
+        val GESTURE_VOLUME_FULL_ARC_PERCENT = intPreferencesKey("gesture_volume_full_arc_percent")
+        val GESTURE_VOLUME_HAPTICS_ENABLED = booleanPreferencesKey("gesture_volume_haptics_enabled")
+        val GESTURE_VOLUME_INDICATOR_ENABLED = booleanPreferencesKey("gesture_volume_indicator_enabled")
 
         val ARTIST_DELIMITERS = stringPreferencesKey("artist_delimiters")
         val ARTIST_WORD_DELIMITERS = stringPreferencesKey("artist_word_delimiters")
@@ -925,6 +932,41 @@ constructor(
                         .getOrDefault(VisualizerCustomization())
                 }
                 ?: VisualizerCustomization()
+        ).sanitized()
+
+    val gestureVolumeSettingsFlow: Flow<GestureVolumeSettings> = dataStore.data
+        .map(::readGestureVolumeSettings)
+        .distinctUntilChanged()
+
+    suspend fun updateGestureVolumeSettings(
+        transform: (GestureVolumeSettings) -> GestureVolumeSettings
+    ) {
+        dataStore.edit { preferences ->
+            val settings = transform(readGestureVolumeSettings(preferences)).sanitized()
+            preferences[PreferencesKeys.GESTURE_VOLUME_ENABLED] = settings.enabled
+            preferences[PreferencesKeys.GESTURE_VOLUME_SENSITIVITY] =
+                settings.sensitivity.storageKey
+            preferences[PreferencesKeys.GESTURE_VOLUME_FULL_ARC_PERCENT] =
+                settings.fullArcAdjustmentPercent
+            preferences[PreferencesKeys.GESTURE_VOLUME_HAPTICS_ENABLED] =
+                settings.hapticsEnabled
+            preferences[PreferencesKeys.GESTURE_VOLUME_INDICATOR_ENABLED] =
+                settings.indicatorEnabled
+        }
+    }
+
+    private fun readGestureVolumeSettings(preferences: Preferences): GestureVolumeSettings =
+        GestureVolumeSettings(
+            enabled = preferences[PreferencesKeys.GESTURE_VOLUME_ENABLED] ?: true,
+            sensitivity = GestureVolumeSensitivity.fromStorageKey(
+                preferences[PreferencesKeys.GESTURE_VOLUME_SENSITIVITY]
+            ),
+            fullArcAdjustmentPercent =
+                preferences[PreferencesKeys.GESTURE_VOLUME_FULL_ARC_PERCENT]
+                    ?: GestureVolumeSettings.DEFAULT_FULL_ARC_ADJUSTMENT_PERCENT,
+            hapticsEnabled = preferences[PreferencesKeys.GESTURE_VOLUME_HAPTICS_ENABLED] ?: true,
+            indicatorEnabled =
+                preferences[PreferencesKeys.GESTURE_VOLUME_INDICATOR_ENABLED] ?: true
         ).sanitized()
 
     val favoriteSongIdsFlow: Flow<Set<String>> =
