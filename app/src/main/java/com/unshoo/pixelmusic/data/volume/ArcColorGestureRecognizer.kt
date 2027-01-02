@@ -10,35 +10,91 @@ import kotlin.math.roundToInt
  * Geometry shared by the dedicated dual-arc control surface.
  *
  * Both arcs are upper semicircles around the same centre: volume on the outside and the colour
- * spectrum just inside it. All values are fractions of the view radius. The start and tracking
- * bands leave a clear radial gap so a finger that lands on one arc can never drive the other.
+ * spectrum just inside it. All values are fractions of the view radius.
+ *
+ * The upper half of the dial is one continuous, forgiving touch area split by an exclusive
+ * nearest-arc boundary at [HIT_BOUNDARY_RADIUS_FRACTION]. A pointer-down below that radius owns
+ * the colour arc; a pointer-down at or above it owns the volume arc. There is no dead strip
+ * between the two visible tracks (real fingertips are much wider than the painted 10 dp gap).
+ * Once ownership is assigned, radial wobble is ignored so the finger keeps that control until it
+ * is released, enters the lower half, collapses into the centre or leaves the dial entirely.
  */
 object DualArcGeometry {
     const val VOLUME_RADIUS_FRACTION = 0.878f
     const val COLOR_RADIUS_FRACTION = 0.650f
 
-    const val VOLUME_MIN_START_FRACTION = 0.795f
-    const val VOLUME_MAX_START_FRACTION = 0.985f
-    const val VOLUME_MIN_TRACK_FRACTION = 0.780f
-    const val VOLUME_MAX_TRACK_FRACTION = 0.992f
-    const val VOLUME_RADIAL_TOLERANCE_FRACTION = 0.05f
+    /** Midpoint of the two centrelines: colour below, volume at or above, never both. */
+    const val HIT_BOUNDARY_RADIUS_FRACTION = 0.764f
+    /** Inner edge of the colour touch area. The centre readout itself is below the diameter. */
+    const val COLOR_MIN_HIT_RADIUS_FRACTION = 0.50f
+    /** Outer edge of the volume touch area, just inside the dial's circular boundary. */
+    const val VOLUME_MAX_HIT_RADIUS_FRACTION = 0.995f
 
-    const val COLOR_MIN_START_FRACTION = 0.535f
-    const val COLOR_MAX_START_FRACTION = 0.725f
-    const val COLOR_MIN_TRACK_FRACTION = 0.490f
-    const val COLOR_MAX_TRACK_FRACTION = 0.745f
-    const val COLOR_RADIAL_TOLERANCE_FRACTION = 0.14f
+    /** Generous wobble allowance below the horizontal diameter while still excluding the readout. */
+    const val UPPER_HALF_TOLERANCE_FRACTION = 0.06f
+
+    /** Only used after ownership is claimed: reject a collapse into the centre or a lost pointer. */
+    const val TRACK_MIN_RADIUS_FRACTION = 0.32f
+    const val TRACK_MAX_RADIUS_FRACTION = 1.50f
+
+    /**
+     * Exclusive ownership classifier for a pointer-down. Returns `null` outside the usable upper
+     * area (too close to the centre, outside the dial, or in the lower half).
+     */
+    fun targetFor(dx: Float, dy: Float, viewRadius: Float): DualArcTarget? {
+        if (viewRadius <= 0f || !dx.isFinite() || !dy.isFinite()) return null
+        return targetForRadius(
+            radiusFraction = hypot(dx, dy) / viewRadius,
+            dyFraction = dy / viewRadius
+        )
+    }
+
+    /** Pure version used by tests and the classifier above. */
+    fun targetForRadius(radiusFraction: Float, dyFraction: Float): DualArcTarget? {
+        if (!radiusFraction.isFinite() || !dyFraction.isFinite()) return null
+        if (dyFraction > UPPER_HALF_TOLERANCE_FRACTION) return null
+        if (radiusFraction < COLOR_MIN_HIT_RADIUS_FRACTION) return null
+        if (radiusFraction > VOLUME_MAX_HIT_RADIUS_FRACTION) return null
+        return if (radiusFraction >= HIT_BOUNDARY_RADIUS_FRACTION) {
+            DualArcTarget.VOLUME
+        } else {
+            DualArcTarget.COLOUR
+        }
+    }
+
+    /**
+     * Dual-panel volume configuration: the exact same relative angular mapping and persisted
+     * sensitivity curves as the Now Playing overlay, but tuned for a real fingertip on a
+     * dedicated dial. Radial deviation deliberately does not cancel ownership, and recognition
+     * starts after a much smaller, still-deliberate arc than the in-player gesture.
+     */
+    fun volumeGestureConfig(): ArcVolumeGestureConfig = ArcVolumeGestureConfig(
+        minStartRadiusFraction = HIT_BOUNDARY_RADIUS_FRACTION,
+        maxStartRadiusFraction = VOLUME_MAX_HIT_RADIUS_FRACTION,
+        radialToleranceFraction = 1.0f,
+        minimumAngularTravelDegrees = 10f,
+        directionConsistencyShare = 0.60f,
+        minimumCurvatureDegrees = 6f,
+        upperHalfToleranceFraction = UPPER_HALF_TOLERANCE_FRACTION,
+        minArcRadiusFraction = TRACK_MIN_RADIUS_FRACTION,
+        maxArcRadiusFraction = TRACK_MAX_RADIUS_FRACTION,
+        maxAngularStepDegrees = 90f
+    )
 }
 
+/** Which arc owns a pointer that went down in the shared upper touch area. */
+enum class DualArcTarget { VOLUME, COLOUR }
+
 data class ArcColorGestureConfig(
-    val minStartRadiusFraction: Float = DualArcGeometry.COLOR_MIN_START_FRACTION,
-    val maxStartRadiusFraction: Float = DualArcGeometry.COLOR_MAX_START_FRACTION,
-    val minArcRadiusFraction: Float = DualArcGeometry.COLOR_MIN_TRACK_FRACTION,
-    val maxArcRadiusFraction: Float = DualArcGeometry.COLOR_MAX_TRACK_FRACTION,
-    /** Maximum radial drift from the radius latched at pointer-down, relative to that radius. */
-    val radialToleranceFraction: Float = DualArcGeometry.COLOR_RADIAL_TOLERANCE_FRACTION,
-    /** Small tolerance below the horizontal diameter for real-finger wobble. */
-    val upperHalfToleranceFraction: Float = 0.02f,
+    /** Inner edge of the colour region; the classifier assigns everything below the boundary. */
+    val minStartRadiusFraction: Float = DualArcGeometry.COLOR_MIN_HIT_RADIUS_FRACTION,
+    /** Exclusive upper edge of the colour region: at the boundary the volume arc owns the touch. */
+    val maxStartRadiusFraction: Float = DualArcGeometry.HIT_BOUNDARY_RADIUS_FRACTION,
+    /** Loose tracking guards after ownership; radial wobble inside these bounds never cancels. */
+    val minArcRadiusFraction: Float = DualArcGeometry.TRACK_MIN_RADIUS_FRACTION,
+    val maxArcRadiusFraction: Float = DualArcGeometry.TRACK_MAX_RADIUS_FRACTION,
+    /** Wobble allowance below the horizontal diameter before the gesture is restored. */
+    val upperHalfToleranceFraction: Float = DualArcGeometry.UPPER_HALF_TOLERANCE_FRACTION,
     /** Hue travelled from the left endpoint (0°) to the right endpoint. */
     val hueSpanDegrees: Float = ArcColorSpectrum.HUE_SPAN_DEGREES
 )
@@ -75,9 +131,11 @@ data class ArcColorGestureSnapshot(
  *
  * Unlike the volume dial this gesture is not relative: the finger's current angular position
  * selects the hue directly. A valid pointer-down therefore previews the hue immediately, which
- * also makes a tap a complete selection. The pointer keeps ownership until release; multi-touch,
- * leaving the annulus, crossing into the volume band or moving into the lower half cancels the
- * gesture so the caller can restore the exact pre-gesture mode and hue.
+ * makes a tap a complete selection, and every subsequent sample updates the hue with no touch
+ * slop delay. The pointer keeps ownership through radial wobble, including drifting across the
+ * old gap or over the volume track; this arc alone owns it until release. A second finger,
+ * moving into the lower half/readout, collapsing into the centre, leaving the dial entirely or a
+ * system cancellation restores the exact pre-gesture mode and hue.
  */
 class ArcColorGestureRecognizer(
     private val config: ArcColorGestureConfig = ArcColorGestureConfig()
@@ -87,10 +145,6 @@ class ArcColorGestureRecognizer(
     private var centerY = 0f
     private var viewRadius = 0f
     private var radiusAtDown = 0f
-    private var touchSlopPx = 0f
-    private var pathLengthPx = 0f
-    private var lastX = 0f
-    private var lastY = 0f
     private var snapshot = ArcColorGestureSnapshot()
 
     fun onDown(
@@ -99,14 +153,12 @@ class ArcColorGestureRecognizer(
         centerX: Float,
         centerY: Float,
         viewRadius: Float,
-        touchSlopPx: Float,
         pointerCount: Int = 1
     ): ArcColorGestureSnapshot {
         reset()
         this.centerX = centerX
         this.centerY = centerY
         this.viewRadius = viewRadius
-        this.touchSlopPx = touchSlopPx.coerceAtLeast(0f)
         if (pointerCount != 1 || viewRadius <= 0f || !x.isFinite() || !y.isFinite()) {
             return cancelled()
         }
@@ -117,15 +169,12 @@ class ArcColorGestureRecognizer(
         val radiusFraction = radius / viewRadius
         if (dy > viewRadius * config.upperHalfToleranceFraction ||
             radiusFraction < config.minStartRadiusFraction ||
-            radiusFraction > config.maxStartRadiusFraction
+            radiusFraction >= config.maxStartRadiusFraction
         ) {
             return cancelled()
         }
 
         radiusAtDown = radius
-        lastX = x
-        lastY = y
-        pathLengthPx = 0f
         snapshot = positionSnapshot(dx, dy, radialDeviation = 0f)
         phase = ArcColorGesturePhase.ACTIVE
         return snapshot
@@ -148,20 +197,14 @@ class ArcColorGestureRecognizer(
         val deviation = abs(radius - radiusAtDown) / radiusAtDown
         if (dy > viewRadius * config.upperHalfToleranceFraction ||
             radiusFraction < config.minArcRadiusFraction ||
-            radiusFraction > config.maxArcRadiusFraction ||
-            deviation > config.radialToleranceFraction
+            radiusFraction > config.maxArcRadiusFraction
         ) {
             return cancelled()
         }
 
-        pathLengthPx += hypot(x - lastX, y - lastY)
-        lastX = x
-        lastY = y
-        // A tap is selected on pointer-down. Tiny wobble below touch slop keeps that exact
-        // selection instead of letting finger jitter drag the hue around.
-        if (pathLengthPx > touchSlopPx) {
-            snapshot = positionSnapshot(dx, dy, deviation)
-        }
+        // Immediately follow every sample. There is intentionally no touch-slop gate: the
+        // selection must feel live even for very small hue refinements.
+        snapshot = positionSnapshot(dx, dy, deviation)
         return snapshot
     }
 
@@ -180,10 +223,6 @@ class ArcColorGestureRecognizer(
         centerY = 0f
         viewRadius = 0f
         radiusAtDown = 0f
-        touchSlopPx = 0f
-        pathLengthPx = 0f
-        lastX = 0f
-        lastY = 0f
         snapshot = ArcColorGestureSnapshot()
     }
 

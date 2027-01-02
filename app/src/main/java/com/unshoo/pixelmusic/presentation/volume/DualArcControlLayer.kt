@@ -72,8 +72,11 @@ import com.unshoo.pixelmusic.data.volume.ArcVolumeGestureConfig
 import com.unshoo.pixelmusic.data.volume.ArcVolumeGesturePhase
 import com.unshoo.pixelmusic.data.volume.ArcVolumeGestureRecognizer
 import com.unshoo.pixelmusic.data.volume.DualArcGeometry
+import com.unshoo.pixelmusic.data.volume.DualArcTarget
+import timber.log.Timber
 import java.util.Locale
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -83,13 +86,7 @@ import kotlin.math.sin
  * tracking finger out of the colour band directly below it, while every sensitivity setting
  * (full-arc percentage, LOW/MEDIUM/HIGH curve, haptics) is still resolved by the shared model.
  */
-private val DUAL_VOLUME_CONFIG = ArcVolumeGestureConfig(
-    minStartRadiusFraction = DualArcGeometry.VOLUME_MIN_START_FRACTION,
-    maxStartRadiusFraction = DualArcGeometry.VOLUME_MAX_START_FRACTION,
-    radialToleranceFraction = DualArcGeometry.VOLUME_RADIAL_TOLERANCE_FRACTION,
-    minArcRadiusFraction = DualArcGeometry.VOLUME_MIN_TRACK_FRACTION,
-    maxArcRadiusFraction = DualArcGeometry.VOLUME_MAX_TRACK_FRACTION
-)
+private val DUAL_VOLUME_CONFIG = DualArcGeometry.volumeGestureConfig()
 
 private val CHAMPAGNE_BRIGHT = Color(0xFFFFE9C4)
 private val CHAMPAGNE_MID = Color(0xFFE2BD87)
@@ -97,15 +94,18 @@ private val CHAMPAGNE_DEEP = Color(0xFFC49358)
 private val KNOB_CORE = Color(0xFF6B4A22)
 private val WARM_CREAM = Color(0xFFFFFBF2)
 private const val TRACK_WIDTH_FRACTION = 0.075f
+private const val INPUT_LOG_TAG = "DualArcInput"
 
 /**
  * The dedicated two-arc control surface.
  *
- * One pointer handler owns the whole dial. On pointer-down it classifies the touch by radius:
- * the outer annulus becomes a relative volume gesture, the inner annulus becomes an absolute
- * hue selector, and anywhere else falls through untouched. The bands never overlap. Once a band
- * claims the finger, every later event is consumed and delivered only to that recogniser until
- * release or cancellation.
+ * One pointer handler owns the whole dial. On pointer-down the shared upper touch area is split
+ * at the midpoint between the two tracks: inside that boundary the touch is an absolute colour
+ * selection, outside it a relative volume gesture. The regions are exclusive and contiguous —
+ * there is no dead strip for a real fingertip to hit. Taps outside the upper area fall through
+ * untouched. Once an arc claims the finger, every later event is consumed and delivered only to
+ * that recogniser until release or cancellation, even if the finger wobbles radially onto the
+ * other track.
  *
  * Performance: this composable never reads the volume or live-hue state at its own scope. The
  * Canvas and the compact readouts subscribe separately, so a pointer event only invalidates the
@@ -155,11 +155,29 @@ internal fun DualArcControlLayer(
                         val centerX = width / 2f
                         val centerY = height / 2f
                         val touchSlop = viewConfiguration.touchSlop
+                        val downDx = down.position.x - centerX
+                        val downDy = down.position.y - centerY
+                        val downRadiusFraction = hypot(downDx, downDy) / viewRadius
+                        val target = DualArcGeometry.targetFor(downDx, downDy, viewRadius)
+                        if (target == null) {
+                            Timber.tag(INPUT_LOG_TAG).d(
+                                "down r=%.3f dy=%.3f -> outside usable upper area",
+                                downRadiusFraction,
+                                downDy / viewRadius
+                            )
+                            return@awaitEachGesture
+                        }
                         val settingsAtDown = currentGestureSettings.value
 
-                        // 1) Outer band → volume. Disabled means fall through (the lower colour
-                        // arc must stay fully usable even when the volume gesture is switched off).
-                        if (settingsAtDown.enabled) {
+                        if (target == DualArcTarget.VOLUME) {
+                            if (!settingsAtDown.enabled) {
+                                // Only the volume interaction is disabled; colour remains usable.
+                                Timber.tag(INPUT_LOG_TAG).d(
+                                    "down r=%.3f -> volume region but gesture is disabled",
+                                    downRadiusFraction
+                                )
+                                return@awaitEachGesture
+                            }
                             val volumeRecognizer = ArcVolumeGestureRecognizer(DUAL_VOLUME_CONFIG)
                             val volumeDown = volumeRecognizer.onDown(
                                 x = down.position.x,
@@ -170,84 +188,112 @@ internal fun DualArcControlLayer(
                                 touchSlopPx = touchSlop,
                                 pointerCount = 1
                             )
-                            if (volumeDown.phase == ArcVolumeGesturePhase.TRACKING) {
-                                down.consume()
-                                val baselineVolume = controller.volume.value.coerceIn(0f, 1f)
-                                var recognised = false
-                                var lastHapticBucket = Int.MIN_VALUE
-                                var lastHapticAtLimit = false
-                                var finished = false
-                                while (!finished) {
+                            if (volumeDown.phase != ArcVolumeGesturePhase.TRACKING) {
+                                Timber.tag(INPUT_LOG_TAG).d(
+                                    "down r=%.3f -> volume recognizer declined",
+                                    downRadiusFraction
+                                )
+                                return@awaitEachGesture
+                            }
+                            down.consume()
+                            Timber.tag(INPUT_LOG_TAG).d(
+                                "volume claimed r=%.3f",
+                                downRadiusFraction
+                            )
+                            val baselineVolume = controller.volume.value.coerceIn(0f, 1f)
+                            var recognised = false
+                            var lastHapticBucket = Int.MIN_VALUE
+                            var lastHapticAtLimit = false
+                            var finished = false
+                            while (!finished) {
                                     val event = awaitPointerEvent(PointerEventPass.Main)
                                     val pressed = event.changes.filter { it.pressed }
                                     // The upper arc has claimed the pointer: keep the carousel,
                                     // sheet handle and scrim away from the rest of this gesture.
                                     event.changes.forEach { it.consume() }
-                                    if (pressed.isEmpty()) {
-                                        volumeRecognizer.onUp()
-                                        finished = true
-                                        break
-                                    }
-                                    if (pressed.size > 1) {
-                                        volumeRecognizer.onCancel()
-                                        if (recognised) controller.setVolume(baselineVolume)
-                                        finished = true
-                                        break
-                                    }
-
-                                    val snapshot = volumeRecognizer.onMove(
-                                        x = pressed.first().position.x,
-                                        y = pressed.first().position.y,
-                                        pointerCount = pressed.size
+                                if (pressed.isEmpty()) {
+                                    val up = volumeRecognizer.onUp()
+                                    Timber.tag(INPUT_LOG_TAG).d(
+                                        "volume up phase=%s recognised=%s volume=%.3f",
+                                        up.phase.name,
+                                        recognised,
+                                        controller.volume.value
                                     )
-                                    when (snapshot.phase) {
-                                        ArcVolumeGesturePhase.CANCELLED -> {
-                                            if (recognised) controller.setVolume(baselineVolume)
-                                            finished = true
-                                        }
-                                        ArcVolumeGesturePhase.RECOGNIZED,
-                                        ArcVolumeGesturePhase.COMPLETED -> {
-                                            val liveSettings = currentGestureSettings.value
-                                            val target = arcVolumeTargetFraction(
-                                                baselineVolume = baselineVolume,
-                                                signedGestureFraction = snapshot.signedFraction,
-                                                settings = liveSettings
-                                            )
-                                            if (liveSettings.enabled &&
-                                                (target != controller.volume.value || !recognised)
-                                            ) {
-                                                // Baseline-relative target; setVolume dedupes
-                                                // identical system steps, so no extra binder calls
-                                                // and no cumulative rounding drift on reversal.
-                                                controller.setVolume(target)
-                                            }
-                                            if (liveSettings.hapticsEnabled) {
-                                                val bucket = (target * 20f)
-                                                    .roundToInt()
-                                                    .coerceIn(0, 20)
-                                                val atLimit = target <= 0f || target >= 1f
-                                                if (!recognised ||
-                                                    bucket != lastHapticBucket ||
-                                                    (atLimit && !lastHapticAtLimit)
-                                                ) {
-                                                    currentHaptic.value.performHapticFeedback(
-                                                        HapticFeedbackType.TextHandleMove
-                                                    )
-                                                }
-                                                lastHapticBucket = bucket
-                                                lastHapticAtLimit = atLimit
-                                            }
-                                            recognised = true
-                                        }
-                                        else -> Unit
-                                    }
+                                    finished = true
+                                    break
                                 }
-                                return@awaitEachGesture
+                                if (pressed.size > 1) {
+                                    volumeRecognizer.onCancel()
+                                    if (recognised) controller.setVolume(baselineVolume)
+                                    Timber.tag(INPUT_LOG_TAG).d("volume cancelled by multi-touch")
+                                    finished = true
+                                    break
+                                }
+
+                                val snapshot = volumeRecognizer.onMove(
+                                    x = pressed.first().position.x,
+                                    y = pressed.first().position.y,
+                                    pointerCount = pressed.size
+                                )
+                                when (snapshot.phase) {
+                                    ArcVolumeGesturePhase.CANCELLED -> {
+                                        if (recognised) controller.setVolume(baselineVolume)
+                                        Timber.tag(INPUT_LOG_TAG).d(
+                                            "volume cancelled angle=%.1f",
+                                            snapshot.signedAngleDegrees
+                                        )
+                                        finished = true
+                                    }
+                                    ArcVolumeGesturePhase.RECOGNIZED,
+                                    ArcVolumeGesturePhase.COMPLETED -> {
+                                        val liveSettings = currentGestureSettings.value
+                                        val target = arcVolumeTargetFraction(
+                                            baselineVolume = baselineVolume,
+                                            signedGestureFraction = snapshot.signedFraction,
+                                            settings = liveSettings
+                                        )
+                                        if (!recognised) {
+                                            Timber.tag(INPUT_LOG_TAG).d(
+                                                "volume recognised angle=%.1f target=%.3f",
+                                                snapshot.signedAngleDegrees,
+                                                target
+                                            )
+                                        }
+                                        if (liveSettings.enabled &&
+                                            (target != controller.volume.value || !recognised)
+                                        ) {
+                                            // Baseline-relative target; setVolume dedupes
+                                            // identical system steps, so no extra binder calls
+                                            // and no cumulative rounding drift on reversal.
+                                            controller.setVolume(target)
+                                        }
+                                        if (liveSettings.hapticsEnabled) {
+                                            val bucket = (target * 20f)
+                                                .roundToInt()
+                                                .coerceIn(0, 20)
+                                            val atLimit = target <= 0f || target >= 1f
+                                            if (!recognised ||
+                                                bucket != lastHapticBucket ||
+                                                (atLimit && !lastHapticAtLimit)
+                                            ) {
+                                                currentHaptic.value.performHapticFeedback(
+                                                    HapticFeedbackType.TextHandleMove
+                                                )
+                                            }
+                                            lastHapticBucket = bucket
+                                            lastHapticAtLimit = atLimit
+                                        }
+                                        recognised = true
+                                    }
+                                    else -> Unit
+                                }
                             }
+                            return@awaitEachGesture
                         }
 
-                        // 2) Inner band → colour. This is an absolute position selector, so a
-                        // valid pointer-down previews the hue at once (making taps complete).
+                        // Everything inside the boundary owns the colour arc. This is an
+                        // absolute position selector, so the pointer-down previews the hue at
+                        // once (making a tap a complete selection) and every sample follows.
                         val colorRecognizer = ArcColorGestureRecognizer()
                         val colorDown = colorRecognizer.onDown(
                             x = down.position.x,
@@ -255,15 +301,21 @@ internal fun DualArcControlLayer(
                             centerX = centerX,
                             centerY = centerY,
                             viewRadius = viewRadius,
-                            touchSlopPx = touchSlop,
                             pointerCount = 1
                         )
                         if (colorDown.phase != ArcColorGesturePhase.ACTIVE) {
-                            // Neither band accepted the touch. Leave it unconsumed for the dial's
-                            // own tap catcher (so tapping the panel never dismisses it).
+                            Timber.tag(INPUT_LOG_TAG).d(
+                                "down r=%.3f -> colour recognizer declined",
+                                downRadiusFraction
+                            )
                             return@awaitEachGesture
                         }
                         down.consume()
+                        Timber.tag(INPUT_LOG_TAG).d(
+                            "colour claimed r=%.3f hue=%.1f",
+                            downRadiusFraction,
+                            colorDown.hueDegrees
+                        )
                         currentOnColorStart.value()
                         currentOnColorPreview.value(colorDown.hueDegrees)
                         var completed = false
@@ -278,9 +330,14 @@ internal fun DualArcControlLayer(
                                 if (pressed.isEmpty()) {
                                     val up = colorRecognizer.onUp()
                                     if (up.phase == ArcColorGesturePhase.COMPLETED) {
+                                        Timber.tag(INPUT_LOG_TAG).d(
+                                            "colour committed hue=%.1f",
+                                            up.hueDegrees
+                                        )
                                         currentOnColorCommit.value(up.hueDegrees)
                                         completed = true
                                     } else {
+                                        Timber.tag(INPUT_LOG_TAG).d("colour ended cancelled")
                                         currentOnColorCancel.value()
                                         cancelled = true
                                     }
@@ -289,6 +346,7 @@ internal fun DualArcControlLayer(
                                 }
                                 if (pressed.size > 1) {
                                     colorRecognizer.onCancel()
+                                    Timber.tag(INPUT_LOG_TAG).d("colour cancelled by multi-touch")
                                     currentOnColorCancel.value()
                                     cancelled = true
                                     finished = true
@@ -303,6 +361,11 @@ internal fun DualArcControlLayer(
                                     ArcColorGesturePhase.ACTIVE ->
                                         currentOnColorPreview.value(snapshot.hueDegrees)
                                     ArcColorGesturePhase.CANCELLED -> {
+                                        Timber.tag(INPUT_LOG_TAG).d(
+                                            "colour cancelled progress=%.3f deviation=%.3f",
+                                            snapshot.progress,
+                                            snapshot.radialDeviationFraction
+                                        )
                                         currentOnColorCancel.value()
                                         cancelled = true
                                         finished = true

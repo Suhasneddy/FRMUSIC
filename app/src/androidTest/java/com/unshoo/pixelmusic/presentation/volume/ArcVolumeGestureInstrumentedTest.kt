@@ -213,21 +213,115 @@ class ArcVolumeGestureInstrumentedTest {
     }
 
     @Test
-    fun gapBetweenTheTwoArcsChangesNeitherControl() {
+    fun wobblyUpperArcDragCrossingTheOldGapStillChangesVolume() {
+        controller.setVolume(0.40f)
+        composeRule.waitForIdle()
+        val before = controller.volume.value
+
+        // A fingertip is much wider than the painted gap. Start on the outer arc, then let the
+        // contact path wobble 0.70–0.94R (including into the colour half) while the angle
+        // progresses. This is the kind of sloppy input the v4.7 5% radial limit cancelled.
+        composeRule.onNodeWithTag(DUAL_ARC_DIAL_TEST_TAG).performTouchInput {
+            down(pointOnArc(-170f, 0.878f))
+            advanceEventTime(16L)
+            val radii = floatArrayOf(0.78f, 0.94f, 0.70f, 0.86f)
+            var angle = -170f
+            var step = 0
+            while (angle < -10f - 0.01f) {
+                angle = minOf(-10f, angle + 5f)
+                moveTo(
+                    pointOnArc(angle, radii[step % radii.size]),
+                    delayMillis = 18L
+                )
+                step++
+            }
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertThat(controller.volume.value).isGreaterThan(before + 0.08f)
+        // No colour change came from the volume arc, even while the finger crossed its region.
+        assertThat(settings().customization.preset)
+            .isEqualTo(VisualizerCustomization.PRESET_AUTO)
+    }
+
+    @Test
+    fun wobblyLowerArcDragOverTheVolumeTrackStillSelectsColourOnly() {
         controller.setVolume(0.50f)
         composeRule.waitForIdle()
         val before = controller.volume.value
 
-        // 0.76R is inside neither rendered band: colour tracks end at 0.745R and volume starts
-        // its hit band at 0.795R. It must not be guessed into either gesture.
-        swipeAlongArc(
-            radiusFraction = 0.76f,
-            startAngle = -150f,
-            endAngle = -40f
-        )
+        // Start on the rainbow arc, then let the finger wobble from .60R to .94R (above the
+        // .764R ownership boundary at times) while completing a 90° hue drag from -150° to -60°.
+        composeRule.onNodeWithTag(DUAL_ARC_DIAL_TEST_TAG).performTouchInput {
+            down(pointOnArc(-150f, 0.65f))
+            advanceEventTime(16L)
+            val radii = floatArrayOf(0.60f, 0.82f, 0.74f, 0.94f, 0.70f, 0.86f, 0.62f, 0.90f)
+            var angle = -150f
+            var step = 0
+            while (angle < -60f - 0.01f) {
+                angle = minOf(-60f, angle + 5f)
+                moveTo(
+                    pointOnArc(angle, radii[step % radii.size]),
+                    delayMillis = 18L
+                )
+                step++
+            }
+            up()
+        }
+        val persisted = awaitSettings {
+            it.customization.preset == VisualizerCustomization.PRESET_MANUAL_HUE &&
+                abs(it.customization.manualHueDegrees - 200f) < 1.5f
+        }
         composeRule.waitForIdle()
 
+        // -60° is progress 2/3 → hue 200°. The hue committed and volume never moved.
+        assertThat(persisted.customization.manualHueDegrees).isWithin(1.5f).of(200f)
         assertThat(controller.volume.value).isWithin(0.0001f).of(before)
+    }
+
+    @Test
+    fun touchesInTheFormerGapNowFollowTheNearestArc() {
+        controller.setVolume(0.50f)
+        composeRule.waitForIdle()
+        val before = controller.volume.value
+
+        // 0.760R sits in the old dead gap but below the new .764R ownership boundary, so a tap
+        // there belongs to the colour arc and selects cyan at -72°.
+        composeRule.onNodeWithTag(DUAL_ARC_DIAL_TEST_TAG).performTouchInput {
+            down(pointOnArc(-72f, 0.760f))
+            advanceEventTime(48L)
+            up()
+        }
+        awaitSettings {
+            it.customization.preset == VisualizerCustomization.PRESET_MANUAL_HUE &&
+                abs(it.customization.manualHueDegrees - 180f) < 1.5f
+        }
+        composeRule.waitForIdle()
+        assertThat(controller.volume.value).isWithin(0.0001f).of(before)
+
+        // Return to Automatic through the accessible pill, then use 0.770R just above the
+        // boundary: it now belongs to the volume arc and an arc drag changes volume only.
+        composeRule.onNodeWithContentDescription(AUTO_RESET_DESCRIPTION).performClick()
+        awaitSettings { it.customization.preset == VisualizerCustomization.PRESET_AUTO }
+        composeRule.waitForIdle()
+        controller.setVolume(0.40f)
+        composeRule.waitForIdle()
+        val volumeBefore = controller.volume.value
+
+        composeRule.onNodeWithTag(DUAL_ARC_DIAL_TEST_TAG).performTouchInput {
+            down(pointOnArc(-160f, 0.770f))
+            advanceEventTime(16L)
+            var angle = -160f
+            while (angle < -20f - 0.01f) {
+                angle = minOf(-20f, angle + 5f)
+                moveTo(pointOnArc(angle, 0.770f), delayMillis = 18L)
+            }
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertThat(controller.volume.value).isGreaterThan(volumeBefore + 0.08f)
         assertThat(settings().customization.preset)
             .isEqualTo(VisualizerCustomization.PRESET_AUTO)
     }

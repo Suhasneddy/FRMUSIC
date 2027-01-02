@@ -6,6 +6,8 @@ _Last updated: 2026-01-02 (Asia/Calcutta). Scope: the circular home-screen widge
 
 > v4.7 follow-up: the dedicated volume dial is now the two-arc **Dual Arc Control System** (outer volume arc + inner continuous colour selector with Automatic/Manual mode) documented in [DUAL_ARC_CONTROL.md](DUAL_ARC_CONTROL.md). It has 656 passing JVM tests and 10 passing API 35 emulator Compose tests, including the real media stream and persisted manual palette. **The Motorola Edge 50 Fusion physical-device checks remain outstanding.**
 
+> v4.8 follow-up: real-device reports that the v4.7 dials ignored finger arcs were traced to overly strict radial cancellation, a dead touch strip between the arcs, a colour touch-slop delay and a 45° volume activation threshold. v4.8 introduces a contiguous exclusive touch partition, forgiving radial tracking, immediate colour updates and faster volume recognition, with wobbly-gesture unit/on-device tests and `DualArcInput` diagnostics. See the v4.8 section of [DUAL_ARC_CONTROL.md](DUAL_ARC_CONTROL.md). The list/unit/instrumentation counts and evidence there are updated. **Motorola physical verification is still outstanding (no device connected).**
+
 ## Status at a glance
 
 | Area | Status |
