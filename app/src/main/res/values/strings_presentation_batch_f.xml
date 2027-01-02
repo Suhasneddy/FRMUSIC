@@ -270,6 +270,7 @@
     <string name="vinyl_studio_preset_rose">Rose Quartz</string>
     <string name="vinyl_studio_preset_emerald">Emerald Mist</string>
     <string name="vinyl_studio_preset_ice">Ice Cyan</string>
+    <string name="vinyl_studio_preset_manual_hue">Manual hue</string>
     <string name="vinyl_studio_channel_background">Background</string>
     <string name="vinyl_studio_channel_primary">Spectrum start</string>
     <string name="vinyl_studio_channel_secondary">Spectrum mid</string>
@@ -299,13 +300,24 @@
     <string name="gesture_volume_haptics_title">Haptic feedback</string>
     <string name="gesture_volume_haptics_subtitle">Subtle ticks when the gesture is recognised, volume moves by meaningful steps, or it reaches a limit.</string>
     <string name="gesture_volume_indicator_title">Volume progress indicator</string>
-    <string name="gesture_volume_indicator_subtitle">Show the upper-arc highlight, speaker icon and percentage while adjusting.</string>
-    <string name="gesture_volume_widget_note">Now Playing: trace the upper arc of the turntable. Home-screen widget: tap the top of the vinyl ring to open a compact volume dial, because AppWidget hosts cannot receive continuous arc drag gestures. Both surfaces and the Equalizer share the system media volume.</string>
+    <string name="gesture_volume_indicator_subtitle">Show the upper-arc highlight, speaker icon and percentage in Now Playing while adjusting. The dedicated dual-arc panel always shows its volume and colour readouts.</string>
+    <string name="gesture_volume_widget_note">Now Playing: trace the upper arc of the turntable for volume. Home-screen widget: tap the top of the vinyl ring to open the dual-arc panel, because AppWidget hosts cannot receive continuous curved drag gestures. The panel also controls the lower rainbow colour arc. Both volume surfaces and the Equalizer share the system media volume.</string>
+    <string name="gesture_volume_open_panel">Open dual arc control panel</string>
     <string name="arc_volume_percent">Volume %1$d%%</string>
     <string name="arc_volume_gesture_hint">Slide around the top arc</string>
     <string name="arc_volume_dismiss_hint">Tap outside or press Back to close</string>
     <string name="arc_volume_increase">Increase volume</string>
     <string name="arc_volume_decrease">Decrease volume</string>
     <string name="arc_volume_static_label">Volume control</string>
-    <string name="arc_volume_widget_entry_desc">Open volume dial</string>
+    <string name="arc_volume_widget_entry_desc">Open dual arc control</string>
+
+    <!-- Dual arc control: outer volume arc + inner colour spectrum arc -->
+    <string name="arc_dual_dial_description">Dual arc control. Slide the outer upper arc to adjust media volume. Slide the inner lower rainbow arc to choose the visualizer colour.</string>
+    <string name="arc_dual_volume_label">VOLUME</string>
+    <string name="arc_dual_volume_percent">%1$d%%</string>
+    <string name="arc_dual_colour_label">ANIMATION COLOUR</string>
+    <string name="arc_dual_automatic_title">AUTOMATIC</string>
+    <string name="arc_dual_automatic_subtitle">Artwork colours</string>
+    <string name="arc_dual_auto_button">AUTO</string>
+    <string name="arc_dual_auto_reset_description">Automatic — use album artwork colours</string>
 </resources>

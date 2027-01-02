@@ -8,6 +8,8 @@ import kotlinx.serialization.Serializable
  * A preset is applied without any custom swatches. [PRESET_AUTO] follows the current track's
  * artwork and deterministic palette; [PRESET_CUSTOM] layers the nullable colour channels over
  * that same song-aware palette so a partial override still has a coherent fallback.
+ * [PRESET_MANUAL_HUE] derives the whole animated palette from [manualHueDegrees] and ignores
+ * artwork swatches, so the chosen colour survives every track change.
  */
 @Serializable
 data class VisualizerCustomization(
@@ -18,7 +20,9 @@ data class VisualizerCustomization(
     val highlight: Int? = null,
     val ring: Int? = null,
     val control: Int? = null,
-    val text: Int? = null
+    val text: Int? = null,
+    /** Selected position in the hue spectrum when [preset] is [PRESET_MANUAL_HUE]. */
+    val manualHueDegrees: Float = 0f
 ) {
     fun sanitized(): VisualizerCustomization {
         val safePreset = preset.takeIf { it in ALL_PRESETS } ?: PRESET_AUTO
@@ -30,9 +34,13 @@ data class VisualizerCustomization(
             highlight = highlight.opaqueOrNull(),
             ring = ring.opaqueOrNull(),
             control = control.opaqueOrNull(),
-            text = text.opaqueOrNull()
+            text = text.opaqueOrNull(),
+            manualHueDegrees = wrapHueDegrees(manualHueDegrees)
         )
     }
+
+    /** True when the lower colour arc should reflect and edit the manual hue. */
+    val isManualHue: Boolean get() = preset == PRESET_MANUAL_HUE
 
     fun colorFor(channel: VisualizerColorChannel): Int? = when (channel) {
         VisualizerColorChannel.Background -> background
@@ -60,6 +68,7 @@ data class VisualizerCustomization(
     companion object {
         const val PRESET_AUTO = "auto"
         const val PRESET_CUSTOM = "custom"
+        const val PRESET_MANUAL_HUE = "manual_hue"
         const val PRESET_VIOLET = "violet"
         const val PRESET_MAGENTA = "magenta"
         const val PRESET_GOLD = "gold"
@@ -79,8 +88,17 @@ data class VisualizerCustomization(
             PRESET_EMERALD,
             PRESET_ICE
         )
-        val ALL_PRESETS = listOf(PRESET_AUTO, PRESET_CUSTOM) + NAMED_PRESETS
+        /** Presets offered as chips in the Vinyl colour studio (manual hue is set by the lower arc). */
+        val STUDIO_PRESETS = listOf(PRESET_AUTO, PRESET_CUSTOM) + NAMED_PRESETS
+        /** Every persisted preset id, including the dual-arc manual hue mode. */
+        val ALL_PRESETS = STUDIO_PRESETS + PRESET_MANUAL_HUE
     }
+}
+
+/** Wraps any hue into 0..360 and maps non-finite values to red. */
+internal fun wrapHueDegrees(hueDegrees: Float): Float {
+    if (!hueDegrees.isFinite()) return 0f
+    return ((hueDegrees % 360f) + 360f) % 360f
 }
 
 /** The independently editable colour channels shown in the visualizer studio. */

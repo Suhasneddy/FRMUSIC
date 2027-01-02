@@ -164,7 +164,7 @@ fun VisualizerColorStudioDialog(
                 }
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(VisualizerCustomization.ALL_PRESETS, key = { it }) { preset ->
+                    items(VisualizerCustomization.STUDIO_PRESETS, key = { it }) { preset ->
                         val selected = customization.preset == preset
                         val chipPalette = remember(preset) {
                             MusicVisualizerEngine.previewPalette(
@@ -549,6 +549,7 @@ private fun VisualizerPalette.colorFor(channel: VisualizerColorChannel): Int = w
 private fun presetLabelRes(preset: String): Int = when (preset) {
     VisualizerCustomization.PRESET_AUTO -> R.string.vinyl_studio_auto
     VisualizerCustomization.PRESET_CUSTOM -> R.string.vinyl_studio_custom
+    VisualizerCustomization.PRESET_MANUAL_HUE -> R.string.vinyl_studio_preset_manual_hue
     VisualizerCustomization.PRESET_VIOLET -> R.string.vinyl_studio_preset_violet
     VisualizerCustomization.PRESET_MAGENTA -> R.string.vinyl_studio_preset_magenta
     VisualizerCustomization.PRESET_GOLD -> R.string.vinyl_studio_preset_gold

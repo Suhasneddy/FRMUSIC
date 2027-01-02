@@ -4,6 +4,8 @@ _Last updated: 2026-01-02 (Asia/Calcutta). Scope: the circular home-screen widge
 
 > v4.6 follow-up: the Arc Swipe Volume Control, its widget entry point, and the compact-widget Previous/Next fix are documented in [ARC_VOLUME_CONTROL.md](ARC_VOLUME_CONTROL.md). The physical Motorola test remains outstanding there as well.
 
+> v4.7 follow-up: the dedicated volume dial is now the two-arc **Dual Arc Control System** (outer volume arc + inner continuous colour selector with Automatic/Manual mode) documented in [DUAL_ARC_CONTROL.md](DUAL_ARC_CONTROL.md). It has 656 passing JVM tests and 10 passing API 35 emulator Compose tests, including the real media stream and persisted manual palette. **The Motorola Edge 50 Fusion physical-device checks remain outstanding.**
+
 ## Status at a glance
 
 | Area | Status |

@@ -32,19 +32,23 @@ Download the universal debug APK for the redesigned FRMUSIC app (supports arm64 
 
 On Android, enable installation from your browser or file manager if prompted.
 
-### Signature Vinyl 4.0 widget + Arc Volume
+### Signature Vinyl 4.0 widget + Dual Arc Control
 
 This build replaces the circular widget with a spinning, grooved FRMUSIC turntable: a 56–64 bar radial spectrum, a stationary tonearm and outer ring, and upright metadata/controls. Each song gets a deterministic animation profile and an artwork-derived palette; Settings → Vinyl visualizer → **Widget colors & style** adds eight presets plus seven editable color channels.
 
-New in v4.6: trace the upper arc of the turntable in Now Playing to adjust media volume progressively — left to right increases, right to left decreases, with a themed arc highlight, live percentage, speaker icon and optional haptics. On the home-screen widget, tap the top of the vinyl ring to open the same arc dial. Compact widgets now keep Previous/Play-Pause/Next even when song text is hidden. Tune or disable the gesture in Settings → **Gesture Volume Control**.
+New in v4.7: the widget/Now Playing control panel is now a **dual-arc control system**. The outer champagne arc adjusts media volume (left → right increases, right → left decreases) with smooth progressive tracking and the existing Low/Medium/High sensitivity settings. The inner rainbow arc is a continuous, absolute-position colour selector — drag or tap anywhere on it to pick a hue from red to magenta without ever changing volume. A live readout shows the hue name and HEX, and an accessible **AUTO** pill returns to the artwork-derived palette. Manual hues recolour the radial spectrum, highlights, outer ring and secondary accents in both Now Playing and the actual home-screen widget, persist across track changes and app restarts, and leave the album artwork, black vinyl, metallic tonearm and text untouched. Automatic mode follows each song's artwork again.
+
+On the home-screen widget, tap the top of the vinyl ring to open the dual-arc panel; the compact widget still keeps Previous/Play-Pause/Next even when song text is hidden. The same panel is available from Settings → **Gesture Volume Control** → **Open dual arc control panel**. Tune or disable the volume gesture there while the lower colour arc stays usable.
 
 ![Signature Vinyl 4.0 widget preview](docs/widget-preview-signature-vinyl.png)
 
-Implementation details, emulator evidence and the physical-device checklist are in [docs/ARC_VOLUME_CONTROL.md](docs/ARC_VOLUME_CONTROL.md), [docs/QUALITY_AUDIT_V4.md](docs/QUALITY_AUDIT_V4.md) and [docs/VISUALIZER.md](docs/VISUALIZER.md).
+![Dual arc control with the manual cyan palette](docs/emulator-dual-arc-manual-cyan.png)
 
-**Download for your phone:** [FRMUSIC v4.6 Arc Volume — debug test release](https://github.com/Suhasneddy/FRMUSIC/releases/tag/signature-vinyl-4.6-arc-volume) · [arm64-v8a APK for Motorola Edge 50 Fusion](https://github.com/Suhasneddy/FRMUSIC/releases/download/signature-vinyl-4.6-arc-volume/FRMUSIC-v4.6-signature-vinyl-arm64-v8a-debug.apk) · [universal APK](https://github.com/Suhasneddy/FRMUSIC/releases/download/signature-vinyl-4.6-arc-volume/FRMUSIC-v4.6-signature-vinyl-universal-debug.apk)
+Implementation details, emulator evidence and the physical-device checklist are in [docs/DUAL_ARC_CONTROL.md](docs/DUAL_ARC_CONTROL.md), [docs/ARC_VOLUME_CONTROL.md](docs/ARC_VOLUME_CONTROL.md), [docs/QUALITY_AUDIT_V4.md](docs/QUALITY_AUDIT_V4.md) and [docs/VISUALIZER.md](docs/VISUALIZER.md).
 
-This is a pre-release debug build (`com.unshoo.pixelmusic.debug`) so it can install alongside the stable app. Emulator verification used the universal build; Motorola physical verification is still pending.
+**Download for your phone:** [FRMUSIC v4.7 Dual Arc Control — debug test release](https://github.com/Suhasneddy/FRMUSIC/releases/tag/signature-vinyl-4.7-dual-arc) · [arm64-v8a APK for Motorola Edge 50 Fusion](https://github.com/Suhasneddy/FRMUSIC/releases/download/signature-vinyl-4.7-dual-arc/FRMUSIC-v4.7-signature-vinyl-arm64-v8a-debug.apk) · [universal APK](https://github.com/Suhasneddy/FRMUSIC/releases/download/signature-vinyl-4.7-dual-arc/FRMUSIC-v4.7-signature-vinyl-universal-debug.apk)
+
+This is a pre-release debug build (`com.unshoo.pixelmusic.debug`, version code 47) so it can install alongside the stable app. Emulator verification used the API 35 emulator; **physical Motorola Edge 50 Fusion verification is still pending** because no physical device was connected.
 
 PixelMusic is an open-source Android music player for local audio and connected music servers. In this build, you can play files stored on your device or connect a Jellyfin or Subsonic-compatible server. You can also build smart playlists using AI within the same app.
 

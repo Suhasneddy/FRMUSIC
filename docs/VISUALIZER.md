@@ -80,6 +80,10 @@ When artwork is available and "Use album artwork colors" is enabled, the widget 
 
 On a track change the widget receives both the previous profile and previous artwork bytes during the 1.2 s morph. The palette and label artwork crossfade, bar geometry interpolates, and the rotation angle is preserved. The Compose player uses the existing ColorSchemeProcessor's primary/secondary/tertiary swatches and Coil's 350 ms artwork crossfade, with its own 1.2 s geometry/palette morph.
 
+### Manual hue from the Dual Arc panel (v4.7)
+
+The dedicated dual-arc control adds an explicit manual colour mode: `VisualizerCustomization.preset = "manual_hue"` with `manualHueDegrees`. `paletteFromArtwork()` resolves this branch before considering artwork or `artworkColorsEnabled`, and returns `manualHuePalette(hue)`: primary bars at the selected HSV hue, a harmonious secondary shifted +34°, a softer highlight at −18°, a ring at +12° and a control accent at the selected hue. Background treatment, cream text and the warm-angle geometry stay on the default palette, so artwork, black vinyl, metallic tonearm, text and the Material playback controls are untouched. Because the manual palette ignores artwork and song profile, it stays identical across track changes. The AUTO pill in the panel sets `preset = auto` **and** `artworkColorsEnabled = true`, restoring the artwork-following path described above. Manual hue is intentionally not a preset chip in the Vinyl color studio; the studio keeps its eight named palettes, Auto and Custom. Full details are in [DUAL_ARC_CONTROL.md](DUAL_ARC_CONTROL.md).
+
 ## User customization: Vinyl color studio
 
 Settings → Vinyl visualizer → **Widget colors & style** opens a palette studio that works for both the Now Playing visualizer and the circular widget:

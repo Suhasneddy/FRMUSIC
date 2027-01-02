@@ -7,65 +7,58 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeDown
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.unshoo.pixelmusic.R
 import com.unshoo.pixelmusic.data.model.GestureVolumeSettings
+import com.unshoo.pixelmusic.data.model.VisualizerCustomization
+import com.unshoo.pixelmusic.data.preferences.UserPreferencesRepository
+import com.unshoo.pixelmusic.data.preferences.VisualizerSettings
 import com.unshoo.pixelmusic.data.service.MediaVolumeController
 import com.unshoo.pixelmusic.data.visualizer.MusicVisualizerEngine
 import com.unshoo.pixelmusic.data.visualizer.VisualizerPalette
-import com.unshoo.pixelmusic.presentation.components.ArcVolumeGestureLayer
+import com.unshoo.pixelmusic.presentation.components.ArcVolumeEntryPoint
 import com.unshoo.pixelmusic.presentation.components.rememberArcVolumeDependencies
+import com.unshoo.pixelmusic.ui.glancewidget.WidgetUpdateReceiver
 import com.unshoo.pixelmusic.ui.theme.PixelPlayerTheme
+import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.min
 
 private object ArcVolumeExtras {
@@ -83,9 +76,12 @@ private object ArcVolumeExtras {
  * Lightweight translucent surface opened by tapping the upper ring of the Glance widget.
  *
  * Android home-screen widgets (RemoteViews/Glance) cannot receive a continuous semicircular drag
- * path. They do support a normal tap action, so the widget's upper ring opens this activity and
- * the exact same arc recognizer runs here. Both surfaces share the system media-stream volume and
- * the persisted [GestureVolumeSettings].
+ * path. They do support a normal tap action, so the widget's upper ring opens this activity. The
+ * activity hosts one independent two-arc control surface: the outer upper arc drives the system
+ * media stream through [MediaVolumeController] and the inner lower arc selects the visualizer
+ * hue, persisted through [UserPreferencesRepository]. The same volume recognizer is embedded in
+ * Now Playing; the manual hue is applied by the shared palette engine to both the widget and the
+ * in-app visualizer.
  */
 class ArcVolumeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,19 +93,35 @@ class ArcVolumeActivity : ComponentActivity() {
         val palette = ArcVolumePalette.fromIntent(intent)
         setContent {
             PixelPlayerTheme(darkTheme = true) {
-                val (controller, settings) = rememberArcVolumeDependencies()
-                if (settings.enabled) {
-                    ArcVolumeDialScreen(
-                        controller = controller,
-                        settings = settings,
-                        palette = palette,
-                        onDismiss = { finish() }
+                val context = LocalContext.current
+                val (controller, gestureSettings) = rememberArcVolumeDependencies()
+                val entryPoint = remember(context) {
+                    EntryPointAccessors.fromApplication(
+                        context.applicationContext,
+                        ArcVolumeEntryPoint::class.java
+                    )
+                }
+                val repository = remember(entryPoint) { entryPoint.userPreferencesRepository() }
+                // Keep the panel closed until the persisted visualizer state has been read, so a
+                // baseline captured for gesture cancellation is never the in-memory default.
+                val visualizerSettings: VisualizerSettings? by repository.visualizerSettingsFlow
+                    .collectAsStateWithLifecycle(initialValue = null)
+                val loaded = visualizerSettings
+                if (loaded == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.58f))
                     )
                 } else {
-                    LaunchedEffect(Unit) {
-                        delay(80L)
-                        finish()
-                    }
+                    ArcDualControlScreen(
+                        controller = controller,
+                        gestureSettings = gestureSettings,
+                        visualizerSettings = loaded,
+                        palette = palette,
+                        repository = repository,
+                        onDismiss = { finish() }
+                    )
                 }
             }
         }
@@ -155,27 +167,136 @@ private object ArcVolumePalette {
             warmAngleDegrees = fallback.warmAngleDegrees
         )
     }
+}
 
+/** The persisted visual state captured when a colour drag begins, for exact cancellation. */
+private data class ColorBaseline(
+    val customization: VisualizerCustomization,
+    val artworkColorsEnabled: Boolean
+)
+
+/** A coalesced write to the shared visualizer preferences. */
+private sealed interface DualPaletteTarget {
+    fun applyTo(settings: VisualizerSettings): VisualizerSettings
+
+    data class ManualHue(val hueDegrees: Float) : DualPaletteTarget {
+        override fun applyTo(settings: VisualizerSettings): VisualizerSettings =
+            settings.copy(
+                customization = settings.customization.copy(
+                    preset = VisualizerCustomization.PRESET_MANUAL_HUE,
+                    manualHueDegrees = hueDegrees
+                )
+            )
+    }
+
+    data class Restore(
+        val customization: VisualizerCustomization,
+        val artworkColorsEnabled: Boolean
+    ) : DualPaletteTarget {
+        override fun applyTo(settings: VisualizerSettings): VisualizerSettings =
+            settings.copy(
+                customization = customization,
+                artworkColorsEnabled = artworkColorsEnabled
+            )
+    }
+
+    /**
+     * Automatic means the artwork-derived palette is actually active, so the reset also restores
+     * the artwork-colour influence even if it had been switched off in the visualizer studio.
+     */
+    data object Automatic : DualPaletteTarget {
+        override fun applyTo(settings: VisualizerSettings): VisualizerSettings =
+            settings.copy(
+                artworkColorsEnabled = true,
+                customization = settings.customization.copy(
+                    preset = VisualizerCustomization.PRESET_AUTO
+                )
+            )
+    }
+}
+
+/**
+ * Serialises colour writes without blocking pointer input and without a DataStore write per
+ * touch sample.
+ *
+ * Every request updates the single latest target and wakes a conflated channel. The writer loop
+ * applies the latest target (at most one write per [WRITE_INTERVAL_MS]) and a request flagged
+ * `flushNow` commits immediately from the gesture-end callback. Because a write always reads the
+ * latest target under the mutex, an older preview can never overwrite a newer committed hue or
+ * an Automatic reset. Identical consecutive targets are skipped.
+ */
+private class DualArcPalettePersister(
+    private val repository: UserPreferencesRepository,
+    private val onPersisted: () -> Unit
+) {
+    private val latestTarget = AtomicReference<DualPaletteTarget?>(null)
+    private val lastWritten = AtomicReference<DualPaletteTarget?>(null)
+    private val mutex = Mutex()
+    private val requests = Channel<Unit>(Channel.CONFLATED)
+
+    fun request(target: DualPaletteTarget, flushNow: Boolean, scope: kotlinx.coroutines.CoroutineScope) {
+        latestTarget.set(target)
+        requests.trySend(Unit)
+        if (flushNow) {
+            scope.launch { commitLatest() }
+        }
+    }
+
+    suspend fun run() {
+        for (ignored in requests) {
+            commitLatest()
+            // Coalesce the touch samples that arrive during this pause into the next write.
+            delay(WRITE_INTERVAL_MS)
+        }
+    }
+
+    private suspend fun commitLatest() {
+        mutex.withLock {
+            val target = latestTarget.get() ?: return
+            if (target == lastWritten.get()) return
+            repository.updateVisualizerSettings { settings -> target.applyTo(settings) }
+            lastWritten.set(target)
+            onPersisted()
+        }
+    }
+
+    private companion object {
+        const val WRITE_INTERVAL_MS = 110L
+    }
 }
 
 @Composable
-private fun ArcVolumeDialScreen(
+private fun ArcDualControlScreen(
     controller: MediaVolumeController,
-    settings: GestureVolumeSettings,
+    gestureSettings: GestureVolumeSettings,
+    visualizerSettings: VisualizerSettings,
     palette: VisualizerPalette,
+    repository: UserPreferencesRepository,
     onDismiss: () -> Unit
 ) {
-    val volume by controller.volume.collectAsStateWithLifecycle()
-    var gestureActive by remember { mutableStateOf(false) }
-    var completedGestures by remember { mutableIntStateOf(0) }
-    val scrimInteraction = remember { MutableInteractionSource() }
-
-    LaunchedEffect(gestureActive, completedGestures) {
-        if (!gestureActive && completedGestures > 0) {
-            delay(1_150L)
-            onDismiss()
+    val appContext = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val liveHue = remember { mutableStateOf<Float?>(null) }
+    val baseline = remember { AtomicReference<ColorBaseline?>(null) }
+    val latestSettings = rememberUpdatedState(visualizerSettings)
+    val persister = remember(repository) {
+        DualArcPalettePersister(repository) {
+            // The widget may outlive this activity and the playback service. Ask it to refresh
+            // through the existing settings broadcast so the real widget picks up the colour.
+            appContext.sendBroadcast(
+                Intent(appContext, WidgetUpdateReceiver::class.java).apply {
+                    action = WidgetUpdateReceiver.ACTION_VISUALIZER_SETTINGS_CHANGED
+                }
+            )
         }
     }
+    LaunchedEffect(persister) {
+        persister.run()
+    }
+
+    val scrimInteraction = remember { MutableInteractionSource() }
+    val dialInteraction = remember { MutableInteractionSource() }
+    val dialDescription = stringResource(R.string.arc_dual_dial_description)
 
     Box(
         modifier = Modifier
@@ -193,8 +314,9 @@ private fun ArcVolumeDialScreen(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            val side = minOf(maxWidth * 0.92f, maxHeight * 0.70f, 430.dp)
-            val dialInteraction = remember { MutableInteractionSource() }
+            // Slightly larger than v4.6's volume-only dial: both arcs and their readouts need
+            // comfortable breathing room on a phone held in one hand.
+            val side = minOf(maxWidth * 0.94f, maxHeight * 0.74f, 440.dp)
             Box(
                 modifier = Modifier
                     .size(side)
@@ -204,127 +326,66 @@ private fun ArcVolumeDialScreen(
                         indication = null,
                         onClick = {}
                     )
-                    .semantics {
-                        contentDescription = "Volume dial. Slide along the upper arc to adjust volume."
-                    }
+                    .testTag(DUAL_ARC_DIAL_TEST_TAG)
+                    .semantics { contentDescription = dialDescription }
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val radius = min(size.width, size.height) / 2f
-                    if (radius <= 0f) return@Canvas
-                    val centre = Offset(size.width / 2f, size.height / 2f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color(
-                                    MusicVisualizerEngine.blendArgb(
-                                        palette.background,
-                                        palette.primary,
-                                        0.18f
-                                    )
-                                ),
-                                Color(palette.background),
-                                Color(palette.backgroundDeep)
-                            ),
-                            center = Offset(centre.x, centre.y - radius * 0.10f),
-                            radius = radius * 0.97f
-                        ),
-                        radius = radius * 0.96f,
-                        center = centre
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.16f),
-                        radius = radius * 0.946f,
-                        center = centre,
-                        style = Stroke(width = radius * 0.0028f)
-                    )
-                    drawCircle(
-                        color = Color(palette.ring).copy(alpha = 0.75f),
-                        radius = radius * MusicVisualizerEngine.RING_RADIUS_FRACTION,
-                        center = centre,
-                        style = Stroke(
-                            width = radius * MusicVisualizerEngine.RING_STROKE_FRACTION
-                        )
-                    )
-                    drawCircle(
-                        color = Color(palette.ring).copy(alpha = 0.10f),
-                        radius = radius * MusicVisualizerEngine.RING_RADIUS_FRACTION,
-                        center = centre,
-                        style = Stroke(width = radius * 0.055f)
-                    )
-                    // Subtle inner groove keeps the dial visually connected to the vinyl player.
-                    drawCircle(
-                        color = Color(palette.primary).copy(alpha = 0.22f),
-                        radius = radius * 0.62f,
-                        center = centre,
-                        style = Stroke(width = radius * 0.004f)
-                    )
-                }
-
-                ArcVolumeGestureLayer(
-                    palette = palette,
-                    settings = settings,
-                    volume = volume,
-                    volumeProvider = { controller.volume.value },
-                    onVolumeChange = { controller.setVolume(it) },
+                DualArcControlLayer(
                     modifier = Modifier.fillMaxSize(),
-                    enabled = settings.enabled,
-                    alwaysShowIndicator = true,
-                    indicatorOffsetFraction = -0.03f,
-                    readoutCompact = false,
-                    onGestureActiveChanged = { gestureActive = it },
-                    onGestureCompleted = { completedGestures += 1 }
-                )
-
-                if (!settings.indicatorEnabled) {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                            contentDescription = null,
-                            tint = Color(palette.highlight),
-                            modifier = Modifier.size(34.dp)
+                    controller = controller,
+                    gestureSettings = gestureSettings,
+                    customization = visualizerSettings.customization,
+                    palette = palette,
+                    liveHue = liveHue,
+                    onColorGestureStart = {
+                        val current = latestSettings.value
+                        baseline.set(
+                            ColorBaseline(
+                                customization = current.customization,
+                                artworkColorsEnabled = current.artworkColorsEnabled
+                            )
                         )
-                        Text(
-                            text = stringResource(R.string.arc_volume_static_label),
-                            color = Color(palette.text),
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold
+                    },
+                    onColorPreview = { hue ->
+                        liveHue.value = hue
+                        persister.request(
+                            target = DualPaletteTarget.ManualHue(hue),
+                            flushNow = false,
+                            scope = scope
+                        )
+                    },
+                    onColorCommit = { hue ->
+                        liveHue.value = hue
+                        persister.request(
+                            target = DualPaletteTarget.ManualHue(hue),
+                            flushNow = true,
+                            scope = scope
+                        )
+                    },
+                    onColorCancel = {
+                        // Revert both the local preview and anything the coalescing writer may
+                        // already have persisted during this gesture.
+                        liveHue.value = null
+                        baseline.getAndSet(null)?.let { captured ->
+                            persister.request(
+                                target = DualPaletteTarget.Restore(
+                                    customization = captured.customization,
+                                    artworkColorsEnabled = captured.artworkColorsEnabled
+                                ),
+                                flushNow = true,
+                                scope = scope
+                            )
+                        }
+                    },
+                    onAutomatic = {
+                        liveHue.value = null
+                        baseline.set(null)
+                        persister.request(
+                            target = DualPaletteTarget.Automatic,
+                            flushNow = true,
+                            scope = scope
                         )
                     }
-                }
-
-                Text(
-                    text = stringResource(R.string.arc_volume_gesture_hint),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = side * 0.075f + 68.dp, start = 32.dp, end = 32.dp),
-                    color = Color(palette.text).copy(alpha = 0.76f),
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center
                 )
-
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = side * 0.075f),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    DialStepButton(
-                        icon = Icons.AutoMirrored.Rounded.VolumeDown,
-                        contentDescription = stringResource(R.string.arc_volume_decrease),
-                        palette = palette,
-                        onClick = { controller.adjustBySteps(-1) }
-                    )
-                    DialStepButton(
-                        icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = stringResource(R.string.arc_volume_increase),
-                        palette = palette,
-                        onClick = { controller.adjustBySteps(1) }
-                    )
-                }
             }
         }
 
@@ -340,35 +401,5 @@ private fun ArcVolumeDialScreen(
     }
 }
 
-@Composable
-private fun DialStepButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    palette: VisualizerPalette,
-    onClick: () -> Unit
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Surface(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick
-            ),
-        shape = CircleShape,
-        color = Color(palette.backgroundDeep).copy(alpha = 0.82f),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = Color(palette.text),
-                modifier = Modifier.size(24.dp)
-            )
-        }
-    }
-}
+/** Stable handle for the on-device Compose tests of the dual-arc surface. */
+const val DUAL_ARC_DIAL_TEST_TAG = "dual_arc_dial"

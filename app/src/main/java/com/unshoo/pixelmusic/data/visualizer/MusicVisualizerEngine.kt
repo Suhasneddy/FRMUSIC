@@ -1,6 +1,7 @@
 package com.unshoo.pixelmusic.data.visualizer
 
 import com.unshoo.pixelmusic.data.model.VisualizerCustomization
+import com.unshoo.pixelmusic.data.model.wrapHueDegrees
 import com.unshoo.pixelmusic.data.playlist.nlp.GenreFamily
 import com.unshoo.pixelmusic.data.playlist.nlp.GenreTaxonomy
 import java.text.Normalizer
@@ -499,6 +500,8 @@ object MusicVisualizerEngine {
         return when (safeCustomization.preset) {
             VisualizerCustomization.PRESET_AUTO -> auto
             VisualizerCustomization.PRESET_CUSTOM -> applyCustomization(auto, safeCustomization)
+            VisualizerCustomization.PRESET_MANUAL_HUE ->
+                manualHuePalette(safeCustomization.manualHueDegrees)
             else -> presetPalette(safeCustomization.preset, profile) ?: auto
         }
     }
@@ -522,6 +525,31 @@ object MusicVisualizerEngine {
     )
 
     /**
+     * The visualizer colour system derived from one user-selected hue. Only the animated
+     * elements change: the background treatment, cream text, vinyl, artwork and hardware keep
+     * their existing values. The result is independent of track artwork and of the song profile,
+     * so a manual colour never changes when the next song starts.
+     */
+    fun manualHuePalette(hueDegrees: Float): VisualizerPalette {
+        val base = defaultPalette()
+        val hue = wrapHueDegrees(hueDegrees)
+        return base.copy(
+            primary = hsvToArgb(hue, 0.82f, 0.95f, 255),
+            secondary = hsvToArgb(hue + 34f, 0.78f, 0.90f, 255),
+            highlight = hsvToArgb(hue - 18f, 0.40f, 0.99f, 255),
+            ring = hsvToArgb(hue + 12f, 0.58f, 0.92f, 255),
+            control = hsvToArgb(hue, 0.68f, 0.98f, 255)
+        )
+    }
+
+    /** Opaque ARGB for a point on the selectable hue spectrum. */
+    fun manualHueColor(
+        hueDegrees: Float,
+        saturation: Float = 0.82f,
+        value: Float = 0.95f
+    ): Int = hsvToArgb(wrapHueDegrees(hueDegrees), saturation, value, 255)
+
+    /**
      * Palette used by the settings studio for swatches and custom-channel defaults. For AUTO the
      * actual widget still follows the current song; this preview simply uses the violet baseline.
      */
@@ -530,6 +558,8 @@ object MusicVisualizerEngine {
         return when (safe.preset) {
             VisualizerCustomization.PRESET_AUTO -> defaultPalette()
             VisualizerCustomization.PRESET_CUSTOM -> applyCustomization(defaultPalette(), safe)
+            VisualizerCustomization.PRESET_MANUAL_HUE ->
+                manualHuePalette(safe.manualHueDegrees)
             else -> presetPalette(safe.preset) ?: defaultPalette()
         }
     }

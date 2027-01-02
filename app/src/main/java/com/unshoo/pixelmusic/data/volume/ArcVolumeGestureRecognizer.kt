@@ -33,6 +33,8 @@ data class ArcVolumeGestureConfig(
     val upperHalfToleranceFraction: Float = 0.02f,
     /** Never allow a tracking gesture to collapse through the artwork/centre. */
     val minArcRadiusFraction: Float = 0.50f,
+    /** Upper limit of the tracking band; the dual surface keeps this below the outer edge. */
+    val maxArcRadiusFraction: Float = 1.20f,
     /** Reject implausible single-event angle jumps (e.g. a synthetic teleport across the dial). */
     val maxAngularStepDegrees: Float = 65f
 )
@@ -158,7 +160,8 @@ class ArcVolumeGestureRecognizer(
         val radius = hypot(dx, dy)
         val radiusFraction = radius / viewRadius
         if (dy > viewRadius * config.upperHalfToleranceFraction ||
-            radiusFraction < config.minArcRadiusFraction
+            radiusFraction < config.minArcRadiusFraction ||
+            radiusFraction > config.maxArcRadiusFraction
         ) {
             return failedSnapshot()
         }

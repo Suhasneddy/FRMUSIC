@@ -1,5 +1,7 @@
 # FRMUSIC v4.6 — Arc Volume Control
 
+> **v4.7 update:** the dedicated volume-only panel has been replaced by the **Dual Arc Control System** documented in [DUAL_ARC_CONTROL.md](DUAL_ARC_CONTROL.md). The shared upper-arc gesture recognizer, baseline-relative volume mapping, sensitivity curves, haptics and Now Playing overlay described here are unchanged. On the dedicated panel the upper volume arc now shares a single pointer handler with the lower colour arc, uses narrower non-overlapping radial bands, and no longer auto-closes 1.15 s after a gesture — it stays open until an outside tap or Back so both arcs can be adjusted in one session. The colour arc stays usable when the volume gesture is disabled. The v4.6 evidence below remains valid for the in-player gesture that is still present.
+
 The **Gesture Volume Control** adds an upper-semicircle volume dial to the existing vinyl turntable while preserving the v4.5 widget redesign. It lives on the real Compose Now Playing surface; the Glance home-screen widget opens the same dial through a lightweight, palette-matched activity because standard AppWidget hosts cannot receive a continuous curved drag path.
 
 ![Volume arc indicator during a real Now Playing gesture](emulator-now-playing-arc-volume.png)
@@ -10,16 +12,17 @@ The **Gesture Volume Control** adds an upper-semicircle volume dial to the exist
 - **Decrease:** start in the upper-right and trace the same arc counter-clockwise toward the upper-left.
 - The active upper arc fills according to the real current media volume, with an endpoint knob and a small **Volume NN%** pill.
 - The indicator is separate from the radial spectrum. It is drawn over the stationary outer ring; vinyl/spectrum geometry is unchanged.
-- On release, the last volume stays. The in-player highlight fades over 520 ms. The dedicated widget dial closes itself about 1.15 s after a completed gesture, or immediately on outside tap/Back.
+- On release, the last volume stays. The in-player highlight fades over 520 ms. On the v4.7 dual-arc panel, the panel stays open until an outside tap/Back (it is no longer auto-dismissed mid-session).
 - A straight horizontal chord, vertical swipe through the middle, short movement, touch outside the upper annulus, multi-touch, radial drift or centre crossing never changes volume. If a recognised gesture later leaves the allowed band, the baseline volume is restored.
 
 ### Home-screen widget
 
-**Tap the top of the widget's vinyl ring** (the hidden upper-arc touch target) to open the Arc Volume activity. The activity carries the current widget palette from the widget state, so the dial has the same midnight disc, ring, highlight and warm text colours. It provides:
+**Tap the top of the widget's vinyl ring** (the hidden upper-arc touch target) to open the dual-arc activity. The activity carries the current widget palette from the widget state, so the dial has the same midnight disc, ring, highlight and warm text colours. The v4.7 panel provides:
 
-- the same upper-arc gesture and live percentage;
-- accessible 48 dp **Volume down** / **Volume up** buttons (one system media step each);
-- a "Slide around the top arc" hint and "Tap outside or press Back to close".
+- the same upper-arc volume gesture and live percentage on the outer band;
+- an inner rainbow colour arc, Automatic reset pill and live hue/HEX readout ([DUAL_ARC_CONTROL.md](DUAL_ARC_CONTROL.md));
+- accessible 48 dp **Decrease volume** / **Increase volume** buttons (one system media step each);
+- a "Tap outside or press Back to close" hint.
 
 The widget itself cannot run the curved recognition path in RemoteViews/Glance. This is a platform limit, not a delayed drag. No accessibility-service, overlay, root or special permission is requested. The upper-ring touch target is invisible so the existing circular composition is preserved.
 

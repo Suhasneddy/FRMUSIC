@@ -158,4 +158,81 @@ class VisualizerAppearanceTest {
         assertThat(base).isNotEqualTo(differentOptions)
         assertThat(base.copy()).isEqualTo(base)
     }
+
+    @Test
+    fun `manual hue is an accepted preset with a sanitized wrapped hue`() {
+        val negative = VisualizerCustomization(
+            preset = VisualizerCustomization.PRESET_MANUAL_HUE,
+            manualHueDegrees = -30f
+        ).sanitized()
+        assertThat(negative.preset).isEqualTo(VisualizerCustomization.PRESET_MANUAL_HUE)
+        assertThat(negative.isManualHue).isTrue()
+        assertThat(negative.manualHueDegrees).isEqualTo(330f)
+
+        assertThat(VisualizerCustomization(manualHueDegrees = 370f).sanitized().manualHueDegrees)
+            .isEqualTo(10f)
+        assertThat(VisualizerCustomization(manualHueDegrees = 720f).sanitized().manualHueDegrees)
+            .isEqualTo(0f)
+        assertThat(VisualizerCustomization(manualHueDegrees = Float.NaN).sanitized().manualHueDegrees)
+            .isEqualTo(0f)
+        assertThat(
+            VisualizerCustomization(manualHueDegrees = Float.POSITIVE_INFINITY)
+                .sanitized().manualHueDegrees
+        ).isEqualTo(0f)
+    }
+
+    @Test
+    fun `manual hue stays out of the studio preset row but survives every other mode`() {
+        assertThat(VisualizerCustomization.STUDIO_PRESETS)
+            .doesNotContain(VisualizerCustomization.PRESET_MANUAL_HUE)
+        assertThat(VisualizerCustomization.STUDIO_PRESETS)
+            .contains(VisualizerCustomization.PRESET_AUTO)
+        assertThat(VisualizerCustomization.STUDIO_PRESETS.size)
+            .isEqualTo(VisualizerCustomization.NAMED_PRESETS.size + 2)
+        assertThat(VisualizerCustomization.ALL_PRESETS)
+            .contains(VisualizerCustomization.PRESET_MANUAL_HUE)
+        // Selecting Auto/Custom/named presets does not discard the stored manual hue.
+        val stored = VisualizerCustomization(
+            preset = VisualizerCustomization.PRESET_AUTO,
+            manualHueDegrees = 216.5f
+        ).sanitized()
+        assertThat(stored.manualHueDegrees).isEqualTo(216.5f)
+        assertThat(stored.isManualHue).isFalse()
+    }
+
+    @Test
+    fun `manual hue and mode survive widget serialization and legacy json keeps defaults`() {
+        val info = PlayerInfo(
+            songTitle = "Cyan Skies",
+            artistName = "FRMUSIC",
+            trackIdentity = "cyan-track",
+            visualizerOptions = WidgetVisualizerOptions(
+                artworkColorsEnabled = false,
+                customization = VisualizerCustomization(
+                    preset = VisualizerCustomization.PRESET_MANUAL_HUE,
+                    manualHueDegrees = 187.5f
+                )
+            )
+        )
+
+        val decoded = json.decodeFromString<PlayerInfo>(json.encodeToString(info))
+
+        assertThat(decoded).isEqualTo(info)
+        assertThat(decoded.visualizerOptions.customization.preset)
+            .isEqualTo(VisualizerCustomization.PRESET_MANUAL_HUE)
+        assertThat(decoded.visualizerOptions.customization.manualHueDegrees).isEqualTo(187.5f)
+
+        val legacyCustomization = json.decodeFromString<VisualizerCustomization>(
+            """{"preset":"ice","primary":-16744448}"""
+        )
+        assertThat(legacyCustomization.preset).isEqualTo(VisualizerCustomization.PRESET_ICE)
+        assertThat(legacyCustomization.manualHueDegrees).isEqualTo(0f)
+        assertThat(legacyCustomization.sanitized()).isEqualTo(legacyCustomization)
+
+        val oldOptions = json.decodeFromString<WidgetVisualizerOptions>(
+            """{"artworkRotationEnabled":false,"movementIntensity":0.5}"""
+        )
+        assertThat(oldOptions.customization).isEqualTo(VisualizerCustomization())
+        assertThat(oldOptions.customization.preset).isEqualTo(VisualizerCustomization.PRESET_AUTO)
+    }
 }

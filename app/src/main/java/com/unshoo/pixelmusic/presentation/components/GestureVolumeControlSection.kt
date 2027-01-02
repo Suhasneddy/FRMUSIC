@@ -24,12 +24,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.unshoo.pixelmusic.R
 import com.unshoo.pixelmusic.data.model.GestureVolumeSensitivity
 import com.unshoo.pixelmusic.data.model.GestureVolumeSettings
+import com.unshoo.pixelmusic.data.visualizer.MusicVisualizerEngine
+import com.unshoo.pixelmusic.presentation.volume.ArcVolumeActivity
 import com.unshoo.pixelmusic.presentation.screens.SettingsSection
 import com.unshoo.pixelmusic.presentation.screens.SwitchSettingItem
 
@@ -47,6 +50,7 @@ fun GestureVolumeControlSection(
     onIndicatorChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     Column(modifier = modifier.fillMaxWidth()) {
         SwitchSettingItem(
             title = stringResource(R.string.gesture_volume_enable_title),
@@ -130,6 +134,32 @@ fun GestureVolumeControlSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+        // Always available: the lower colour arc must remain reachable even when the volume
+        // gesture is switched off. The widget's upper-ring tap opens the same activity.
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable {
+                    context.startActivity(
+                        ArcVolumeActivity.createIntent(
+                            context,
+                            MusicVisualizerEngine.defaultPalette()
+                        )
+                    )
+                }
+        ) {
+            Text(
+                text = stringResource(R.string.gesture_volume_open_panel),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
